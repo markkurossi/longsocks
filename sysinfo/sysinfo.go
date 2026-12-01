@@ -82,7 +82,8 @@ func Memory(ctx context.Context) (*MemInfo, error) {
 func Swap(ctx context.Context) (*SwapInfo, error) {
 	swap, err := mem.SwapMemoryWithContext(ctx)
 	if err != nil {
-		return nil, err
+		// SwapMemoryWithContext fails if no swap enabled.
+		return &SwapInfo{}, err
 	}
 	return &SwapInfo{
 		Total: swap.Total,
