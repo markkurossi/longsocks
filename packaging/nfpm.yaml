@@ -2,7 +2,7 @@ name: longsocksd
 arch: amd64
 platform: linux
 version: ${VERSION}
-release: 14
+release: 15
 
 section: net
 priority: optional

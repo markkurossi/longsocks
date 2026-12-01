@@ -11,9 +11,10 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
-	"log"
 	"net"
 	"strings"
+
+	"github.com/markkurossi/longsocks/log"
 )
 
 // Method defines the authentication methods.
@@ -99,7 +100,7 @@ func (server *Server) Run() {
 	for {
 		conn, err := server.listener.Accept()
 		if err != nil {
-			log.Printf("failed to accept SOCKS connection: %v", err)
+			log.Errorf("failed to accept SOCKS connection: %v", err)
 			continue
 		}
 		go server.handleConn(conn)
@@ -109,7 +110,7 @@ func (server *Server) Run() {
 func (server *Server) handleConn(conn net.Conn) {
 	err := server.handle(conn)
 	if err != nil {
-		log.Printf("SOCKS connection from %v failed: %v",
+		log.Errorf("SOCKS connection from %v failed: %v",
 			conn.RemoteAddr(), err)
 		conn.Close()
 	}
@@ -155,7 +156,7 @@ func (server *Server) handle(conn net.Conn) error {
 		methods = append(methods, Method(b).String())
 	}
 
-	log.Printf("SOCKS%v: %v", version, strings.Join(methods, ","))
+	log.Debugf("SOCKS%v: %v", version, strings.Join(methods, ","))
 
 	hdr[0] = 0x05
 	hdr[1] = byte(selected)
@@ -163,7 +164,7 @@ func (server *Server) handle(conn net.Conn) error {
 	if err != nil {
 		return err
 	}
-	log.Printf("selected %v", selected)
+	log.Debugf("selected %v", selected)
 	if selected == MethodNoAcceptableMethods {
 		return fmt.Errorf("no acceptable methods")
 	}
@@ -182,7 +183,7 @@ func (server *Server) handle(conn net.Conn) error {
 	case 0x04: // IPv6
 		l = 16
 	default:
-		log.Printf("invalid address type: %02X", hdr[3])
+		log.Errorf("invalid address type: %02X", hdr[3])
 	}
 	// We have read the first address byte.
 	l = l - 1 + 2
