@@ -1,0 +1,22 @@
+#!/bin/sh
+
+set -eu
+
+if ! pw groupshow longsocks >/dev/null 2>&1; then
+    pw groupadd longsocks
+fi
+
+if ! pw usershow longsocks >/dev/null 2>&1; then
+    pw useradd -n longsocks \
+        -g longsocks \
+        -d /nonexistent \
+        -s /usr/sbin/nologin \
+        -c "Longsocks service account" \
+        -w no
+fi
+
+install -d -o longsocks -g longsocks -m 0750 \
+    /usr/local/etc/longsocks \
+    /var/db/longsocks
+
+exit 0

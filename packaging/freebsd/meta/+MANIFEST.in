@@ -1,0 +1,10 @@
+name = "longsocks-diald";
+version = "@VERSION@";
+origin = "net/longsocks-diald";
+comment = "Longsocks reverse proxy dial daemon";
+desc = "Longsocks agent for maintaining outbound reverse-proxy tunnels.";
+www = "https://github.com/markkurossi/longsocks";
+prefix = "/usr/local";
+abi = "@ABI@";
+licenselogic = "single";
+licenses = [ "MIT" ];

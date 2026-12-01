@@ -1,0 +1,38 @@
+#!/bin/sh
+#
+# PROVIDE: diald
+# REQUIRE: NETWORKING
+# KEYWORD: shutdown
+
+. /etc/rc.subr
+
+name="diald"
+rcvar="diald_enable"
+
+load_rc_config "$name"
+
+: "${diald_enable:="NO"}"
+: "${diald_user:="longsocks"}"
+: "${diald_group:="longsocks"}"
+: "${diald_config:="/usr/local/etc/longsocks"}"
+: "${diald_state_dir:="/var/db/longsocks"}"
+
+pidfile="/var/run/${name}/${name}.pid"
+
+command="/usr/sbin/daemon"
+command_args="-P ${pidfile} -c -S -T ${name} -u ${diald_user} \
+    /usr/local/sbin/diald \
+    -config ${diald_config} \
+    -state-dir ${diald_state_dir}"
+
+start_precmd="${name}_prestart"
+
+diald_prestart()
+{
+    install -d -o "${diald_user}" -g "${diald_group}" -m 0750 \
+        "${diald_config}" "${diald_state_dir}"
+
+    install -d -o root -g wheel -m 0755 "/var/run/${name}"
+}
+
+run_rc_command "$1"
