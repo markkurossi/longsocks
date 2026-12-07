@@ -84,7 +84,7 @@ func (id *Identity) CreateHostCertificate(cfg *Config, dnsNames []string,
 }
 
 func CreateKeypair() (*ecdsa.PrivateKey, error) {
-	return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	return ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
 }
 
 func CreateIdentity(cfg *Config) (*Identity, error) {
