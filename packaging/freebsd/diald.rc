@@ -1,29 +1,34 @@
+
 #!/bin/sh
 #
 # PROVIDE: diald
-# REQUIRE: NETWORKING
+# REQUIRE: LOGIN NETWORKING
 # KEYWORD: shutdown
+#
+# Add the following to /etc/rc.conf to enable diald:
+#
+# diald_enable="YES"
 
 . /etc/rc.subr
 
 name="diald"
-rcvar="diald_enable"
+rcvar="${name}_enable"
+desc="Longsocks dial daemon"
 
 load_rc_config "$name"
 
 : "${diald_enable:="NO"}"
-: "${diald_user:="longsocks"}"
-: "${diald_group:="longsocks"}"
-: "${diald_config:="/usr/local/etc/longsocks"}"
-: "${diald_state_dir:="/var/db/longsocks"}"
-
-pidfile="/var/run/${name}/${name}.pid"
+: "${diald_user:=longsocks}"
+: "${diald_runas_group=longsocks}"
+: "${diald_config=/usr/local/etc/longsocks}"
+: "${diald_state_dir=/var/db/longsocks}"
+: "${diald_rundir=/var/run/longsocks}"
 
 command="/usr/sbin/daemon"
+pidfile="${diald_rundir}/${name}.pid"
 
-: "${diald_flags:="-P ${pidfile} -c -S -T ${name} -u ${diald_user}"}"
-
-command_args="/usr/local/sbin/diald \
+command_args="-P ${pidfile} -c -S -T ${name} \
+    /usr/local/sbin/diald \
     -config ${diald_config} \
     -state-dir ${diald_state_dir}"
 
@@ -31,10 +36,10 @@ start_precmd="${name}_prestart"
 
 diald_prestart()
 {
-    install -d -o "${diald_user}" -g "${diald_group}" -m 0750 \
-        "${diald_config}" "${diald_state_dir}"  "/var/run/longsocks"
-
-    install -d -o root -g wheel -m 0755 "/var/run/${name}"
+    install -d -o "${diald_user}" -g "${diald_runas_group}" -m 0750 \
+        "${diald_config}" \
+        "${diald_state_dir}" \
+        "${diald_rundir}"
 }
 
 run_rc_command "$1"
