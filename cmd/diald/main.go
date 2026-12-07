@@ -36,14 +36,14 @@ var (
 
 func main() {
 	cfgDir := flag.String("config", longsocks.EtcDir, "config file directory")
-	stateDir := flag.String("state-dir", longsocks.VarLibDir,
+	stateDir := flag.String("state-dir", longsocks.StateDir,
 		"directory for persistent state")
 	flag.Parse()
 
 	longsocks.Dirs.Etc = *cfgDir
-	if *stateDir != longsocks.VarLibDir {
+	if *stateDir != longsocks.StateDir {
 		newStateDir = true
-		longsocks.Dirs.VarLib = *stateDir
+		longsocks.Dirs.State = *stateDir
 	}
 
 	var err error
@@ -69,9 +69,9 @@ func loadConfig() {
 	}
 	if newStateDir {
 		config.Diald.PrivateKeyFile =
-			filepath.Join(longsocks.Dirs.VarLib, longsocks.DialdPrivateKeyName)
+			filepath.Join(longsocks.Dirs.State, longsocks.DialdPrivateKeyName)
 		config.Diald.CertificateFile =
-			filepath.Join(longsocks.Dirs.VarLib, longsocks.DialdCertificateName)
+			filepath.Join(longsocks.Dirs.State, longsocks.DialdCertificateName)
 	}
 }
 

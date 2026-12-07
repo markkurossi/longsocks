@@ -31,14 +31,8 @@ func processControl(conn net.Conn, dialer *tls.Dialer, addr string) error {
 	if err != nil {
 		return err
 	}
-	memInfo, err := sysinfo.Memory(ctx)
-	if err != nil {
-		return err
-	}
-	swapInfo, err := sysinfo.Swap(ctx)
-	if err != nil {
-		return err
-	}
+	memInfo, _ := sysinfo.Memory(ctx)
+	swapInfo, _ := sysinfo.Swap(ctx)
 
 	err = control.Send(conn, control.CtrlCh{
 		Version:      0,

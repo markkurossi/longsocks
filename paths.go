@@ -11,10 +11,6 @@ import (
 )
 
 const (
-	EtcDir    = "/etc/longsocks"
-	VarLibDir = "/var/lib/longsocks"
-	RunDir    = "/run/longsocks"
-
 	IPCListener = RunDir + "/longsocks.sock"
 
 	PrivateKeyName       = "proxy.key"
@@ -24,15 +20,15 @@ const (
 )
 
 type ConfigDirs struct {
-	Etc    string
-	VarLib string
-	Run    string
+	Etc   string
+	State string
+	Run   string
 }
 
 var Dirs = &ConfigDirs{
-	Etc:    EtcDir,
-	VarLib: VarLibDir,
-	Run:    RunDir,
+	Etc:   EtcDir,
+	State: StateDir,
+	Run:   RunDir,
 }
 
 func ConfigFile(file string) string {

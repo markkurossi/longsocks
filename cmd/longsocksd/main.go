@@ -28,7 +28,7 @@ var (
 
 func main() {
 	cfgDir := flag.String("config", longsocks.EtcDir, "config file directory")
-	stateDir := flag.String("state-dir", longsocks.VarLibDir,
+	stateDir := flag.String("state-dir", longsocks.StateDir,
 		"directory for persistent state")
 	socket := flag.String("socket", longsocks.IPCListener,
 		"control socket path")
@@ -37,9 +37,9 @@ func main() {
 	longsocks.Dirs.Etc = *cfgDir
 
 	var newStateDir bool
-	if *stateDir != longsocks.VarLibDir {
+	if *stateDir != longsocks.StateDir {
 		newStateDir = true
-		longsocks.Dirs.VarLib = *stateDir
+		longsocks.Dirs.State = *stateDir
 	}
 
 	var err error
