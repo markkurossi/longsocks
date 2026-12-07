@@ -3,6 +3,7 @@ version = "@VERSION@";
 origin = "net/longsocks-diald";
 comment = "Longsocks reverse proxy dial daemon";
 desc = "Longsocks agent for maintaining outbound reverse-proxy tunnels.";
+maintainer = "Markku Rossi <mtr@iki.fi>";
 www = "https://github.com/markkurossi/longsocks";
 prefix = "/usr/local";
 abi = "@ABI@";

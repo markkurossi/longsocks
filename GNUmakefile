@@ -50,13 +50,21 @@ diald-freebsd-riscv64:
 
 stage-diald-freebsd-riscv64: diald-freebsd-riscv64
 	rm -rf $(FREEBSD_STAGE)
-	mkdir -p $(FREEBSD_STAGE)/usr/local/sbin
-	mkdir -p $(FREEBSD_STAGE)/usr/local/etc/rc.d
+	mkdir -p $(FREEBSD_STAGE)/fs/usr/local/sbin
+	mkdir -p $(FREEBSD_STAGE)/fs/usr/local/etc/rc.d
 
 	install -m 0555 dist/freebsd-riscv64/diald \
-		$(FREEBSD_STAGE)/usr/local/sbin/diald
+		$(FREEBSD_STAGE)/fs/usr/local/sbin/diald
 	install -m 0555 packaging/freebsd/diald.rc \
-		$(FREEBSD_STAGE)/usr/local/etc/rc.d/diald
+		$(FREEBSD_STAGE)/fs/usr/local/etc/rc.d/diald
+
+	mkdir -p $(FREEBSD_STAGE)/meta
+	mkdir -p $(FREEBSD_STAGE)/meta.in
+
+	install -m 0644 packaging/freebsd/meta/+MANIFEST.in $(FREEBSD_STAGE)/meta.in
+	install -m 0644 packaging/freebsd/meta/pkg-post-install $(FREEBSD_STAGE)/meta
+	install -m 0644 packaging/freebsd/pkg-plist $(FREEBSD_STAGE)
+	install -m 0555 packaging/freebsd/build-package.sh $(FREEBSD_STAGE)
 
 	tar -czf dist/freebsd-riscv64/stage.tar.gz \
 		-C $(FREEBSD_STAGE) .

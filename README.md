@@ -115,3 +115,90 @@ go build \
               -X main.gitCommit=$(git rev-parse HEAD)" \
     -o diald ./cmd/diald
 ```
+
+# FreeBSD Packaging
+
+## Package Layout
+
+| Item                      | Installation path         |
+|:--------------------------|:--------------------------|
+| Binary                    | /usr/local/sbin/diald     |
+| rc.d service              | /usr/local/etc/rc.d/diald |
+| Configuration             | /usr/local/etc/longsocks  |
+| Persistent identity/state | /var/db/longsocks         |
+| PID directory             | /var/run/diald            |
+
+```
+packaging/
+└── freebsd/
+    ├── build-package.sh
+    ├── diald.rc
+    ├── pkg-plist
+    └── meta/
+        ├── +MANIFEST
+        └── pkg-post-install
+```
+
+## Creating the Package on FreeBSD
+
+Run the following commands on FreeBSD/riscv64:
+
+``` shell
+mkdir -p x
+cd /tmp/longsocks-package
+
+tar xzf ~/stage.tar.gz
+
+./build-package.sh
+```
+
+=> longsocks-diald-0.1.0.pkg
+
+Check package:
+
+``` shell
+mtr@freebsd:~/x $ pkg info -F ./longsocks-diald-0.1.0.pkg
+longsocks-diald-0.1.0
+Name           : longsocks-diald
+Version        : 0.1.0
+Origin         : net/longsocks-diald
+Architecture   : FreeBSD:15:riscv64
+Prefix         : /usr/local
+Categories     :
+Licenses       : MIT
+Maintainer     : Markku Rossi <mtr@iki.fi>
+WWW            : https://github.com/markkurossi/longsocks
+Comment        : Longsocks reverse proxy dial daemon
+Annotations    :
+Flat size      : 4.81MiB
+Description    :
+Longsocks agent for maintaining outbound reverse-proxy tunnels.
+mtr@freebsd:~/x $ pkg info -l -F ./longsocks-diald-0.1.0.pkg
+longsocks-diald-0.1.0:
+        /usr/local/etc/rc.d/diald
+        /usr/local/sbin/diald
+```
+
+Install
+
+``` shell
+pkg add ./longsocks-diald-0.1.0.pkg
+```
+
+Check installed files:
+
+``` shell
+pkg info longsocks-diald
+pkg info -l longsocks-diald
+pw usershow longsocks
+ls -ld /usr/local/etc/longsocks /var/db/longsocks
+```
+
+Once config and keys are initialized:
+
+``` shell
+sysrc diald_enable=YES
+service diald start
+service diald status
+tail -f /var/log/messages
+```
