@@ -61,7 +61,7 @@ stage-diald-freebsd-riscv64: diald-freebsd-riscv64
 	mkdir -p $(FREEBSD_STAGE)/meta
 	mkdir -p $(FREEBSD_STAGE)/meta.in
 
-	install -m 0644 packaging/freebsd/meta/+MANIFEST.in $(FREEBSD_STAGE)/meta.in
+	sed -e "s/@VERSION@/${VERSION}/g" packaging/freebsd/meta/+MANIFEST.in > $(FREEBSD_STAGE)/meta.in/+MANIFEST.in
 	install -m 0644 packaging/freebsd/meta/pkg-post-install $(FREEBSD_STAGE)/meta
 	install -m 0644 packaging/freebsd/pkg-plist $(FREEBSD_STAGE)
 	install -m 0555 packaging/freebsd/build-package.sh $(FREEBSD_STAGE)
