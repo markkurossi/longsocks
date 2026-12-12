@@ -27,6 +27,9 @@ func processControl(conn net.Conn, dialer *tls.Dialer, addr string) error {
 	if err != nil {
 		return err
 	}
+	// Update agent info's version to the build version.
+	agentInfo.Version = version
+
 	hostInfo, err := sysinfo.Host(ctx)
 	if err != nil {
 		return err
