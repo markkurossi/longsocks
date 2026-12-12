@@ -28,6 +28,15 @@ type Identity struct {
 	Cert *x509.Certificate
 }
 
+func (id *Identity) PublicKeyAlgorithm() string {
+	pubKey, ok := id.Cert.PublicKey.(*ecdsa.PublicKey)
+	if !ok {
+		return id.Cert.PublicKeyAlgorithm.String()
+	}
+
+	return pubKey.Curve.Params().Name
+}
+
 func (id *Identity) CertPEM() []byte {
 	return pem.EncodeToMemory(&pem.Block{
 		Type:  "CERTIFICATE",

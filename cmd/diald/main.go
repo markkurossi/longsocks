@@ -45,6 +45,11 @@ func main() {
 
 	var err error
 
+	longsocks.Dirs.Etc = filepath.Clean(*cfgDir)
+	if *stateDir != longsocks.Dirs.State {
+		newStateDir = true
+		longsocks.Dirs.State = filepath.Clean(*stateDir)
+	}
 	if *hostInfo {
 		err = printHostInfo()
 		if err != nil {
@@ -52,13 +57,6 @@ func main() {
 		}
 		return
 	}
-
-	longsocks.Dirs.Etc = filepath.Clean(*cfgDir)
-	if *stateDir != longsocks.Dirs.State {
-		newStateDir = true
-		longsocks.Dirs.State = filepath.Clean(*stateDir)
-	}
-	fmt.Printf("state: %v\n", longsocks.Dirs.State)
 
 	if len(flag.Args()) == 0 {
 		loadConfig()
@@ -86,6 +84,8 @@ func printHostInfo() error {
 	fmt.Printf("KernelVersion      : %v\n", h.KernelVersion)
 	fmt.Printf("KernelArch         : %v\n", h.KernelArch)
 	fmt.Printf("DistributionFamily : %v\n", h.DistributionFamily)
+	fmt.Printf("config directory   : %v\n", longsocks.Dirs.Etc)
+	fmt.Printf("state directory    : %v\n", longsocks.Dirs.State)
 
 	return nil
 }
@@ -114,6 +114,9 @@ func run() error {
 		return err
 	}
 	log.Printf("identity %v", identity.Cert.DNSNames)
+	log.Printf("signature algorithm: %v\n", identity.Cert.SignatureAlgorithm)
+	log.Printf("publickey algorithm: %v\n", identity.PublicKeyAlgorithm())
+
 	rootCAs, err := getCACertificates()
 	if err != nil {
 		return err

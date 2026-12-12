@@ -66,6 +66,8 @@ func main() {
 	} else {
 		log.Infof("loaded identity %v", config.Longsocksd.CertificateFile)
 	}
+	log.Infof("signature algorithm: %v\n", identity.Cert.SignatureAlgorithm)
+	log.Infof("publickey algorithm: %v\n", identity.PublicKeyAlgorithm())
 
 	var wg sync.WaitGroup
 
