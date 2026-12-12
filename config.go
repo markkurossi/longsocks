@@ -10,11 +10,13 @@ package longsocks
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 
+	"github.com/markkurossi/longsocks/sysinfo"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -82,4 +84,23 @@ func LoadConfig(name string) (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+func PrintHostInfo() error {
+	ctx := context.Background()
+	h, err := sysinfo.Host(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("OS                 : %v\n", h.OS)
+	fmt.Printf("Distribution       : %v\n", h.Distribution)
+	fmt.Printf("Version            : %v\n", h.Version)
+	fmt.Printf("Arch               : %v\n", h.Arch)
+	fmt.Printf("KernelVersion      : %v\n", h.KernelVersion)
+	fmt.Printf("KernelArch         : %v\n", h.KernelArch)
+	fmt.Printf("DistributionFamily : %v\n", h.DistributionFamily)
+	fmt.Printf("config directory   : %v\n", Dirs.Etc)
+	fmt.Printf("state directory    : %v\n", Dirs.State)
+
+	return nil
 }

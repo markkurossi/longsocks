@@ -7,7 +7,6 @@
 package main
 
 import (
-	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/binary"
@@ -19,7 +18,6 @@ import (
 	"time"
 
 	"github.com/markkurossi/longsocks"
-	"github.com/markkurossi/longsocks/sysinfo"
 )
 
 const (
@@ -51,7 +49,7 @@ func main() {
 		longsocks.Dirs.State = filepath.Clean(*stateDir)
 	}
 	if *hostInfo {
-		err = printHostInfo()
+		err = longsocks.PrintHostInfo()
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -69,25 +67,6 @@ func main() {
 			log.Fatal(err)
 		}
 	}
-}
-
-func printHostInfo() error {
-	ctx := context.Background()
-	h, err := sysinfo.Host(ctx)
-	if err != nil {
-		return err
-	}
-	fmt.Printf("OS                 : %v\n", h.OS)
-	fmt.Printf("Distribution       : %v\n", h.Distribution)
-	fmt.Printf("Version            : %v\n", h.Version)
-	fmt.Printf("Arch               : %v\n", h.Arch)
-	fmt.Printf("KernelVersion      : %v\n", h.KernelVersion)
-	fmt.Printf("KernelArch         : %v\n", h.KernelArch)
-	fmt.Printf("DistributionFamily : %v\n", h.DistributionFamily)
-	fmt.Printf("config directory   : %v\n", longsocks.Dirs.Etc)
-	fmt.Printf("state directory    : %v\n", longsocks.Dirs.State)
-
-	return nil
 }
 
 func loadConfig() {

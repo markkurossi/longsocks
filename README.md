@@ -108,13 +108,18 @@ diald init 91EE56B7-9EFF-4EC5-AD33-EA61E9339095
 
 # Build
 
-``` shell
+Building Linux packages and preparing FreeBSD packaging assets.
 
-go build \
-    -ldflags "-X main.version=$(git describe --tags --always --dirty) \
-              -X main.gitCommit=$(git rev-parse HEAD)" \
-    -o diald ./cmd/diald
+``` shell
+make
 ```
+
+This create the Linux packages:
+ - `dist/linux-amd64/diald_version_amd64.deb`
+ - `dist/linux-amd64/longsocksd_version_amd64.deb`
+
+and the FreeBSD packaging assets:
+ - `dist/freebsd-riscv64/stage.tar.gz`
 
 # FreeBSD Packaging
 

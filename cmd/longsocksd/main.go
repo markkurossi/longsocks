@@ -32,6 +32,7 @@ func main() {
 		"directory for persistent state")
 	socket := flag.String("socket", longsocks.Dirs.Socket(),
 		"control socket path")
+	hostInfo := flag.Bool("host-info", false, "print host information")
 	flag.Parse()
 
 	longsocks.Dirs.Etc = filepath.Clean(*cfgDir)
@@ -40,6 +41,13 @@ func main() {
 	if *stateDir != longsocks.Dirs.State {
 		newStateDir = true
 		longsocks.Dirs.State = filepath.Clean(*stateDir)
+	}
+	if *hostInfo {
+		err := longsocks.PrintHostInfo()
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 
 	var err error

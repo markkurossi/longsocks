@@ -7,4 +7,4 @@
 package longsocks
 
 // Linux paths.
-Dirs = LinuxDirs
+var Dirs = LinuxDirs
