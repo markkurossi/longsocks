@@ -9,8 +9,4 @@
 package longsocks
 
 // Default paths.
-const (
-	EtcDir   = "/etc/longsocks"
-	StateDir = "/var/lib/longsocks"
-	RunDir   = "/run/longsocks"
-)
+var Dirs = DefaultDirs

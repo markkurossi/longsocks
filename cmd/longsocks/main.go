@@ -17,7 +17,7 @@ import (
 
 func main() {
 	daemon := flag.Bool("d", false, "daemon control")
-	socket := flag.String("socket", longsocks.IPCListener,
+	socket := flag.String("socket", longsocks.Dirs.Socket(),
 		"control socket path")
 	flag.Parse()
 

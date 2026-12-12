@@ -71,6 +71,16 @@ func (diald *Diald) SetHealthy(healthy bool) {
 	diald.Healthy = healthy
 }
 
+func (diald *Diald) infof(format string, args ...interface{}) {
+	msg := fmt.Sprintf(format, args...)
+	log.Infof("%v: %v", diald, msg)
+}
+
+func (diald *Diald) errorf(format string, args ...interface{}) {
+	msg := fmt.Sprintf(format, args...)
+	log.Errorf("%v: %v", diald, msg)
+}
+
 func NewRegistration(hostname string) (*Diald, error) {
 	id, err := uuid.New()
 	if err != nil {

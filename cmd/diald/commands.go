@@ -8,6 +8,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/hmac"
 	"crypto/rand"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/markkurossi/longsocks"
 	"github.com/markkurossi/longsocks/control"
+	"github.com/markkurossi/longsocks/sysinfo"
 )
 
 func processCommands(args []string) error {
@@ -93,6 +95,11 @@ func cmdRemoteInit(server, cookieStr, digestStr string) error {
 	if len(digest) < 4 {
 		return fmt.Errorf("truncated certificate digest")
 	}
+	ctx := context.Background()
+	hi, err := sysinfo.Host(ctx)
+	if err != nil {
+		return err
+	}
 
 	priv, err := longsocks.CreateKeypair()
 	if err != nil {
@@ -137,7 +144,8 @@ func cmdRemoteInit(server, cookieStr, digestStr string) error {
 	}
 
 	return initInstance(priv, conn, control.HostRemoteInit{
-		CSR: csr,
+		CSR:      csr,
+		HostInfo: *hi,
 	})
 }
 
@@ -180,11 +188,11 @@ func initInstance(priv *ecdsa.PrivateKey, conn *tls.Conn,
 		if err != nil {
 			return err
 		}
-		err = os.MkdirAll(longsocks.EtcDir, 0755)
+		err = longsocks.Dirs.Mkdirs()
 		if err != nil {
 			return err
 		}
-		cfgfile := longsocks.ConfigFile(dialdConfig)
+		cfgfile := longsocks.Dirs.ConfigFile(dialdConfig)
 		log.Printf("saving config file %v", cfgfile)
 		err = os.WriteFile(cfgfile, msg.Config, 0666)
 		if err != nil {

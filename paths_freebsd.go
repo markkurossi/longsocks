@@ -7,8 +7,4 @@
 package longsocks
 
 // FreeBSD paths.
-const (
-	EtcDir   = "/usr/local/etc/longsocks"
-	StateDir = "/var/db/longsocks"
-	RunDir   = "/var/run/longsocks"
-)
+var Dirs = FreeBSDDirs

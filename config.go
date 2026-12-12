@@ -65,7 +65,7 @@ func Parse(data []byte) (*Config, error) {
 }
 
 func LoadConfig(name string) (*Config, error) {
-	f, err := os.Open(ConfigFile(name))
+	f, err := os.Open(Dirs.ConfigFile(name))
 	if err != nil {
 		return nil, err
 	}

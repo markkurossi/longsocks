@@ -7,6 +7,7 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/binary"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/markkurossi/longsocks"
+	"github.com/markkurossi/longsocks/sysinfo"
 )
 
 const (
@@ -35,18 +37,28 @@ var (
 )
 
 func main() {
-	cfgDir := flag.String("config", longsocks.EtcDir, "config file directory")
-	stateDir := flag.String("state-dir", longsocks.StateDir,
+	cfgDir := flag.String("config", longsocks.Dirs.Etc, "config file directory")
+	stateDir := flag.String("state-dir", longsocks.Dirs.State,
 		"directory for persistent state")
+	hostInfo := flag.Bool("host-info", false, "print host information")
 	flag.Parse()
 
-	longsocks.Dirs.Etc = *cfgDir
-	if *stateDir != longsocks.StateDir {
-		newStateDir = true
-		longsocks.Dirs.State = *stateDir
+	var err error
+
+	if *hostInfo {
+		err = printHostInfo()
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 
-	var err error
+	longsocks.Dirs.Etc = filepath.Clean(*cfgDir)
+	if *stateDir != longsocks.Dirs.State {
+		newStateDir = true
+		longsocks.Dirs.State = filepath.Clean(*stateDir)
+	}
+	fmt.Printf("state: %v\n", longsocks.Dirs.State)
 
 	if len(flag.Args()) == 0 {
 		loadConfig()
@@ -59,6 +71,23 @@ func main() {
 			log.Fatal(err)
 		}
 	}
+}
+
+func printHostInfo() error {
+	ctx := context.Background()
+	h, err := sysinfo.Host(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("OS                 : %v\n", h.OS)
+	fmt.Printf("Distribution       : %v\n", h.Distribution)
+	fmt.Printf("Version            : %v\n", h.Version)
+	fmt.Printf("Arch               : %v\n", h.Arch)
+	fmt.Printf("KernelVersion      : %v\n", h.KernelVersion)
+	fmt.Printf("KernelArch         : %v\n", h.KernelArch)
+	fmt.Printf("DistributionFamily : %v\n", h.DistributionFamily)
+
+	return nil
 }
 
 func loadConfig() {

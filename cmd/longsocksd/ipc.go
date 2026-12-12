@@ -140,8 +140,8 @@ port = {{.LongsocksdPort}}
 ca = """
 {{.CACertificate}}"""
 
-certificate_file = "/var/lib/longsocks/diald.crt"
-private_key_file = "/var/lib/longsocks/diald.key"
+certificate_file = "{{.StateDir}}/diald.crt"
+private_key_file = "{{.StateDir}}/diald.key"
 allowed_ports = [22]
 `
 	dialdTmpl = template.Must(template.New("diald.conf").Parse(dialdConfig))
@@ -204,7 +204,7 @@ func processCommand(args []string) ([]string, error) {
 			CertFingerprint:    fingerprint,
 		}
 
-		config, err := makeDialdConfig(host)
+		config, err := makeDialdConfig(host, "")
 		if err != nil {
 			return nil, err
 		}
@@ -251,17 +251,28 @@ func processCommand(args []string) ([]string, error) {
 	}
 }
 
-func makeDialdConfig(diald *Diald) ([]byte, error) {
+func makeDialdConfig(diald *Diald, os string) ([]byte, error) {
+	var stateDir string
+	switch os {
+	case "freebsd":
+		stateDir = longsocks.FreeBSDDirs.State
+	case "linux":
+		stateDir = longsocks.LinuxDirs.State
+	default:
+		stateDir = longsocks.DefaultDirs.State
+	}
 	var values = struct {
 		Hostname           string
 		LongsocksdHostname string
 		LongsocksdPort     int
 		CACertificate      string
+		StateDir           string
 	}{
 		Hostname:           fmt.Sprintf("%v", diald.Names),
 		LongsocksdHostname: config.Longsocksd.Hostname,
 		LongsocksdPort:     config.Longsocksd.Port,
 		CACertificate:      string(identity.CertPEM()),
+		StateDir:           stateDir,
 	}
 
 	var config bytes.Buffer

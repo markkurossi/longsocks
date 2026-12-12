@@ -52,7 +52,8 @@ type HostInitResp struct {
 
 // HostRemoteInit defines a host remote init message.
 type HostRemoteInit struct {
-	CSR []byte
+	CSR      []byte
+	HostInfo sysinfo.HostInfo
 }
 
 // HostRemoteInitResp defines a host remote init response.

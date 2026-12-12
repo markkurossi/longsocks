@@ -65,17 +65,27 @@ func (ctrl *Control) Run() {
 	}
 }
 
+func (ctrl *Control) errorf(conn net.Conn, format string, args ...interface{}) {
+	msg := fmt.Sprintf(format, args...)
+	log.Errorf("%v: %v", conn.RemoteAddr(), msg)
+}
+
+func (ctrl *Control) infof(conn net.Conn, format string, args ...interface{}) {
+	msg := fmt.Sprintf(format, args...)
+	log.Infof("%v: %v", conn.RemoteAddr(), msg)
+}
+
 func (ctrl *Control) handler(conn net.Conn) {
 	defer conn.Close()
 
 	tlsConn, ok := conn.(*tls.Conn)
 	if !ok {
-		log.Errorf("Not a TLS connection")
+		ctrl.errorf(conn, "not a TLS connection")
 		return
 	}
 
 	if err := tlsConn.Handshake(); err != nil {
-		log.Errorf("Handshake failed: %v", err)
+		ctrl.errorf(conn, "handshake failed: %v", err)
 		return
 	}
 
@@ -83,29 +93,29 @@ func (ctrl *Control) handler(conn net.Conn) {
 
 	// Check if this is client init with random UUID.
 	if len(state.PeerCertificates) == 0 {
-		log.Infof("client init with UUID")
+		ctrl.infof(conn, "client init with UUID")
 		err := ctrl.tokenHandler(conn)
 		if err != nil {
-			log.Errorf("tokenHandler failed: %v", err)
+			ctrl.errorf(conn, "tokenHandler failed: %v", err)
 			ctrl.sendError(conn, err)
 		}
 		return
 	}
 	if len(state.VerifiedChains) == 0 {
-		log.Errorf("mTLS with invalid client certificate")
+		ctrl.errorf(conn, "mTLS with invalid client certificate")
 		return
 	}
 
 	clientCert := state.VerifiedChains[0][0]
 
-	log.Infof("client for DNS names %v", clientCert.DNSNames)
+	ctrl.infof(conn, "client for DNS names %v", clientCert.DNSNames)
 
 	// Start processing commands from the authenticated control
 	// connection.
 
 	msgType, data, err := control.Recv(conn)
 	if err != nil {
-		log.Errorf("failed to read message: %v", err)
+		ctrl.errorf(conn, "failed to read message: %v", err)
 		return
 	}
 
@@ -114,7 +124,7 @@ func (ctrl *Control) handler(conn net.Conn) {
 		var msg control.CtrlCh
 		_, err = longsocks.UnmarshalFrom(data, &msg)
 		if err != nil {
-			log.Errorf("invalid %v message: %v", msgType, err)
+			ctrl.errorf(conn, "invalid %v message: %v", msgType, err)
 			return
 		}
 		NewHost(clientCert.DNSNames, conn, msg.AllowedPorts, msg.AgentInfo,
@@ -124,14 +134,15 @@ func (ctrl *Control) handler(conn net.Conn) {
 		var msg control.AppCh
 		_, err = longsocks.UnmarshalFrom(data, &msg)
 		if err != nil {
-			log.Errorf("invalid %v message: %v", msgType, err)
+			ctrl.errorf(conn, "invalid %v message: %v", msgType, err)
 			return
 		}
-		log.Infof("appcon %v", msg.Cookie)
+		ctrl.infof(conn, "appcon %v", msg.Cookie)
 		NewAppConn(conn, msg.Cookie)
 
 	default:
-		log.Errorf("msg %v not implemented yet:\n%s", msgType, hex.Dump(data))
+		ctrl.errorf(conn, "msg %v not implemented yet:\n%s",
+			msgType, hex.Dump(data))
 	}
 }
 
@@ -215,7 +226,7 @@ func (ctrl *Control) tokenHandler(conn net.Conn) error {
 		msgType = control.MsgHostInitResp
 
 	case control.MsgHostRemoteInit:
-		var msg control.HostInit
+		var msg control.HostRemoteInit
 		_, err = longsocks.UnmarshalFrom(data, &msg)
 		if err != nil {
 			return err
@@ -247,7 +258,7 @@ func (ctrl *Control) tokenHandler(conn net.Conn) error {
 		}
 		log.Debugf("cert: issuer=%v, subject=%v", cert.Issuer, cert.Subject)
 
-		config, err := makeDialdConfig(host)
+		config, err := makeDialdConfig(host, msg.HostInfo.OS)
 		if err != nil {
 			return err
 		}
@@ -276,9 +287,13 @@ func (ctrl *Control) tokenHandler(conn net.Conn) error {
 }
 
 func (diald *Diald) control() {
-	log.Infof("control handler for host %v", diald)
+	diald.infof("control handler started")
 	err := diald.eventLoop()
-	log.Infof("%v: connection terminated: %v", diald, err)
+	if err != nil {
+		diald.infof("control handler terminated: %v", err)
+	} else {
+		diald.infof("control handler terminated")
+	}
 }
 
 func (diald *Diald) eventLoop() error {
@@ -287,7 +302,7 @@ func (diald *Diald) eventLoop() error {
 		case cr := <-diald.ch:
 			cookie, err := NewAppConnReq(cr.Conn)
 			if err != nil {
-				log.Errorf("failed to create connection request: %v", err)
+				diald.errorf("failed to create connection request: %v", err)
 				cr.Conn.Close()
 				continue
 			}
@@ -300,7 +315,7 @@ func (diald *Diald) eventLoop() error {
 			})
 			diald.SetHealthy(err == nil)
 			if err != nil {
-				log.Errorf("failed to create appcon: %v", err)
+				diald.errorf("failed to create appcon: %v", err)
 				cr.Conn.Close()
 			} else {
 				diald.Seen()
@@ -327,7 +342,7 @@ func (diald *Diald) eventLoop() error {
 				_, err := longsocks.UnmarshalFrom(data, &msg)
 				if err != nil {
 					diald.SetHealthy(false)
-					log.Errorf("failed to decode pong: %v\n%s",
+					diald.errorf("failed to decode pong: %v\n%s",
 						err, hex.Dump(data))
 				}
 
@@ -348,7 +363,7 @@ func (diald *Diald) eventLoop() error {
 					msg.SwapInfo.Free, msg.SwapInfo.Total)
 
 			default:
-				log.Errorf("%v:\n%s", t, hex.Dump(data))
+				diald.errorf("%v:\n%s", t, hex.Dump(data))
 				return fmt.Errorf("%v unsupported", t)
 			}
 		}
