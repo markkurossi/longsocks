@@ -17,19 +17,13 @@ import (
 )
 
 type HostInfo struct {
-	OS                 string           `json:"os"`
-	Distribution       string           `json:"distribution"`
-	DistributionFamily string           `json:"distribution_family"`
-	Version            string           `json:"version"`
-	Arch               string           `json:"arch"`
-	KernelVersion      string           `json:"kernel_version"`
-	KernelArch         string           `json:"kernel_arch"`
-	CPUTemperature     *TemperatureInfo `json:"cpu_temperature,omitempty"`
-}
-
-type TemperatureInfo struct {
-	Celsius float64 `json:"celsius"`
-	Sensor  string  `json:"sensor"`
+	OS                 string `json:"os"`
+	Distribution       string `json:"distribution"`
+	DistributionFamily string `json:"distribution_family"`
+	Version            string `json:"version"`
+	Arch               string `json:"arch"`
+	KernelVersion      string `json:"kernel_version"`
+	KernelArch         string `json:"kernel_arch"`
 }
 
 type AgentInfo struct {
@@ -49,6 +43,11 @@ type SwapInfo struct {
 	Free  uint64 `json:"free"`
 }
 
+type TemperatureInfo struct {
+	Celsius float64 `json:"celsius"`
+	Sensor  string  `json:"sensor"`
+}
+
 func Host(ctx context.Context) (*HostInfo, error) {
 	hi, err := host.InfoWithContext(ctx)
 	if err != nil {
@@ -63,40 +62,7 @@ func Host(ctx context.Context) (*HostInfo, error) {
 		KernelVersion:      hi.KernelVersion,
 		KernelArch:         hi.KernelArch,
 		DistributionFamily: hi.PlatformFamily,
-		CPUTemperature:     cpuTemperature(ctx),
 	}, nil
-}
-
-func cpuTemperature(ctx context.Context) *TemperatureInfo {
-	temperatures, err := sensors.TemperaturesWithContext(ctx)
-	if err != nil {
-		return nil
-	}
-
-	preferred := []string{"TC0D", "TC0P"}
-	var hottest *TemperatureInfo
-
-	for _, key := range preferred {
-		for _, t := range temperatures {
-			if t.Temperature <= 0 {
-				continue
-			}
-			if hottest == nil || t.Temperature > hottest.Celsius {
-				hottest = &TemperatureInfo{
-					Celsius: t.Temperature,
-					Sensor:  key,
-				}
-			}
-			if t.SensorKey == key {
-				return &TemperatureInfo{
-					Celsius: t.Temperature,
-					Sensor:  key,
-				}
-			}
-		}
-	}
-
-	return hottest
 }
 
 func Agent(ctx context.Context) (*AgentInfo, error) {
@@ -129,4 +95,36 @@ func Swap(ctx context.Context) (*SwapInfo, error) {
 		Total: swap.Total,
 		Free:  swap.Free,
 	}, nil
+}
+
+func Temperature(ctx context.Context) (*TemperatureInfo, error) {
+	temperatures, err := sensors.TemperaturesWithContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	preferred := []string{"TC0D", "TC0P"}
+	var hottest *TemperatureInfo
+
+	for _, key := range preferred {
+		for _, t := range temperatures {
+			if t.Temperature <= 0 {
+				continue
+			}
+			if hottest == nil || t.Temperature > hottest.Celsius {
+				hottest = &TemperatureInfo{
+					Celsius: t.Temperature,
+					Sensor:  key,
+				}
+			}
+			if t.SensorKey == key {
+				return &TemperatureInfo{
+					Celsius: t.Temperature,
+					Sensor:  key,
+				}, nil
+			}
+		}
+	}
+
+	return hottest, nil
 }

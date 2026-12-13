@@ -76,6 +76,7 @@ func processControl(conn net.Conn, dialer *tls.Dialer, addr string) error {
 
 			memInfo, _ := sysinfo.Memory(ctx)
 			swapInfo, _ := sysinfo.Swap(ctx)
+			tempInfo, _ := sysinfo.Temperature(ctx)
 
 			respTime := time.Now().UnixMicro()
 			elapsed := respTime - reqTime
@@ -89,6 +90,9 @@ func processControl(conn net.Conn, dialer *tls.Dialer, addr string) error {
 			}
 			if swapInfo != nil {
 				pong.SwapInfo = *swapInfo
+			}
+			if tempInfo != nil {
+				pong.Temperature = *tempInfo
 			}
 			response = pong
 

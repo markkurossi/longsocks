@@ -11,6 +11,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"math"
 	"reflect"
 	"strings"
 )
@@ -97,6 +98,11 @@ func marshalValue(out io.Writer, value reflect.Value) error {
 
 	case reflect.Int64:
 		binary.BigEndian.PutUint64(buf[:8], uint64(value.Int()))
+		_, err := out.Write(buf[:8])
+		return err
+
+	case reflect.Float64:
+		binary.BigEndian.PutUint64(buf[:8], math.Float64bits(value.Float()))
 		_, err := out.Write(buf[:8])
 		return err
 
@@ -235,6 +241,13 @@ func unmarshalValue(in io.Reader, value reflect.Value) (err error) {
 			return
 		}
 		value.SetInt(int64(binary.BigEndian.Uint64(buf[:8])))
+
+	case reflect.Float64:
+		_, err = io.ReadFull(in, buf[:8])
+		if err != nil {
+			return
+		}
+		value.SetFloat(math.Float64frombits(binary.BigEndian.Uint64(buf[:8])))
 
 	case reflect.Slice:
 		_, err := io.ReadFull(in, buf[:4])

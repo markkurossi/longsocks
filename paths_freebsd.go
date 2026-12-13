@@ -6,5 +6,5 @@
 
 package longsocks
 
-// FreeBSD paths.
+// Dirs define the FreeBSD paths.
 var Dirs = FreeBSDDirs

@@ -19,7 +19,7 @@ type logicalID uint64
 
 const (
 	rootPtrMagic = uint64(0x7b5368616465737d)
-	RootPtrSize  = 112
+	RootPtrSize  = 120
 )
 
 type rootPointer struct {
@@ -38,6 +38,7 @@ type rootPointer struct {
 	BsobFreelist logicalID
 	UserData     uint64
 	Checksum     [16]byte
+	Temperature  float64
 }
 
 func TestMarshalValues(t *testing.T) {
@@ -49,6 +50,7 @@ func TestMarshalValues(t *testing.T) {
 		Generation:   1,
 		NextPhysical: 2,
 		NextLogical:  3,
+		Temperature:  50.470,
 	}
 
 	var buf [1024]byte

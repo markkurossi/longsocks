@@ -8,5 +8,5 @@
 
 package longsocks
 
-// Default paths.
+// Dirs define the default paths.
 var Dirs = DefaultDirs

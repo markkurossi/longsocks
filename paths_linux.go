@@ -6,5 +6,5 @@
 
 package longsocks
 
-// Linux paths.
+// Dirs define the Linux paths.
 var Dirs = LinuxDirs

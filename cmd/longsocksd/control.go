@@ -289,11 +289,7 @@ func (ctrl *Control) tokenHandler(conn net.Conn) error {
 func (diald *Diald) control() {
 	diald.infof("control handler started")
 	err := diald.eventLoop()
-	if err != nil {
-		diald.infof("control handler terminated: %v", err)
-	} else {
-		diald.infof("control handler terminated")
-	}
+	diald.infof("control handler terminated: %v", err)
 }
 
 func (diald *Diald) eventLoop() error {
@@ -356,6 +352,7 @@ func (diald *Diald) eventLoop() error {
 
 				diald.MemInfo = msg.MemInfo
 				diald.SwapInfo = msg.SwapInfo
+				diald.Temperature = msg.Temperature
 
 				log.Debugf("%v mem: %v/%v, swap: %v/%v",
 					diald,

@@ -84,10 +84,11 @@ type Ping struct {
 
 // Pong defines a ping response.
 type Pong struct {
-	Time     uint64
-	Elapsed  uint64
-	MemInfo  sysinfo.MemInfo
-	SwapInfo sysinfo.SwapInfo
+	Time        uint64
+	Elapsed     uint64
+	MemInfo     sysinfo.MemInfo
+	SwapInfo    sysinfo.SwapInfo
+	Temperature sysinfo.TemperatureInfo
 }
 
 // ConnReq defines a connection request.

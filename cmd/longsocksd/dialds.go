@@ -35,6 +35,7 @@ type Diald struct {
 	HostInfo       sysinfo.HostInfo
 	MemInfo        sysinfo.MemInfo
 	SwapInfo       sysinfo.SwapInfo
+	Temperature    sysinfo.TemperatureInfo
 	ConnectedSince time.Time
 	LastSeen       time.Time
 	Healthy        bool

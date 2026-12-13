@@ -235,7 +235,11 @@ func processCommand(args []string) ([]string, error) {
 			if len(v.ID) != 0 {
 				id = v.ID
 			}
-			value := fmt.Sprintf("%v|%v", k, id)
+			value := fmt.Sprintf("%v|%v|mem=%v/%v, swap=%v/%v, temp=%.1f°C",
+				k, id,
+				v.MemInfo.Available, v.MemInfo.Total,
+				v.SwapInfo.Free, v.SwapInfo.Total,
+				v.Temperature.Celsius)
 			result = append(result, value)
 		}
 

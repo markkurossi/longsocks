@@ -92,6 +92,11 @@ func PrintHostInfo() error {
 	if err != nil {
 		return err
 	}
+	temp, err := sysinfo.Temperature(ctx)
+	if err != nil {
+		return err
+	}
+
 	fmt.Printf("OS                 : %v\n", h.OS)
 	fmt.Printf("Distribution       : %v\n", h.Distribution)
 	fmt.Printf("Version            : %v\n", h.Version)
@@ -100,10 +105,9 @@ func PrintHostInfo() error {
 	fmt.Printf("KernelArch         : %v\n", h.KernelArch)
 	fmt.Printf("DistributionFamily : %v\n", h.DistributionFamily)
 
-	if h.CPUTemperature != nil {
-		fmt.Printf("CPUTemperature     : %v°C (%v)\n",
-			h.CPUTemperature.Celsius,
-			h.CPUTemperature.Sensor)
+	if temp != nil {
+		fmt.Printf("CPUTemperature     : %.3f°C (%v)\n",
+			temp.Celsius, temp.Sensor)
 	}
 
 	fmt.Printf("config directory   : %v\n", Dirs.Etc)
