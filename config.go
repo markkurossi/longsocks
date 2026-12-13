@@ -99,6 +99,13 @@ func PrintHostInfo() error {
 	fmt.Printf("KernelVersion      : %v\n", h.KernelVersion)
 	fmt.Printf("KernelArch         : %v\n", h.KernelArch)
 	fmt.Printf("DistributionFamily : %v\n", h.DistributionFamily)
+
+	if h.CPUTemperature != nil {
+		fmt.Printf("CPUTemperature     : %v°C (%v)\n",
+			h.CPUTemperature.Celsius,
+			h.CPUTemperature.Sensor)
+	}
+
 	fmt.Printf("config directory   : %v\n", Dirs.Etc)
 	fmt.Printf("state directory    : %v\n", Dirs.State)
 

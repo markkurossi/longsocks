@@ -13,16 +13,23 @@ import (
 
 	"github.com/shirou/gopsutil/v4/host"
 	"github.com/shirou/gopsutil/v4/mem"
+	"github.com/shirou/gopsutil/v4/sensors"
 )
 
 type HostInfo struct {
-	OS                 string `json:"os"`
-	Distribution       string `json:"distribution"`
-	DistributionFamily string `json:"distribution_family"`
-	Version            string `json:"version"`
-	Arch               string `json:"arch"`
-	KernelVersion      string `json:"kernel_version"`
-	KernelArch         string `json:"kernel_arch"`
+	OS                 string           `json:"os"`
+	Distribution       string           `json:"distribution"`
+	DistributionFamily string           `json:"distribution_family"`
+	Version            string           `json:"version"`
+	Arch               string           `json:"arch"`
+	KernelVersion      string           `json:"kernel_version"`
+	KernelArch         string           `json:"kernel_arch"`
+	CPUTemperature     *TemperatureInfo `json:"cpu_temperature,omitempty"`
+}
+
+type TemperatureInfo struct {
+	Celsius float64 `json:"celsius"`
+	Sensor  string  `json:"sensor"`
 }
 
 type AgentInfo struct {
@@ -56,7 +63,40 @@ func Host(ctx context.Context) (*HostInfo, error) {
 		KernelVersion:      hi.KernelVersion,
 		KernelArch:         hi.KernelArch,
 		DistributionFamily: hi.PlatformFamily,
+		CPUTemperature:     cpuTemperature(ctx),
 	}, nil
+}
+
+func cpuTemperature(ctx context.Context) *TemperatureInfo {
+	temperatures, err := sensors.TemperaturesWithContext(ctx)
+	if err != nil {
+		return nil
+	}
+
+	preferred := []string{"TC0D", "TC0P"}
+	var hottest *TemperatureInfo
+
+	for _, key := range preferred {
+		for _, t := range temperatures {
+			if t.Temperature <= 0 {
+				continue
+			}
+			if hottest == nil || t.Temperature > hottest.Celsius {
+				hottest = &TemperatureInfo{
+					Celsius: t.Temperature,
+					Sensor:  key,
+				}
+			}
+			if t.SensorKey == key {
+				return &TemperatureInfo{
+					Celsius: t.Temperature,
+					Sensor:  key,
+				}
+			}
+		}
+	}
+
+	return hottest
 }
 
 func Agent(ctx context.Context) (*AgentInfo, error) {
