@@ -66,5 +66,6 @@ stage-diald-freebsd-riscv64: diald-freebsd-riscv64
 	install -m 0644 packaging/freebsd/pkg-plist $(FREEBSD_STAGE)
 	install -m 0555 packaging/freebsd/build-package.sh $(FREEBSD_STAGE)
 
-	tar -czf dist/freebsd-riscv64/stage.tar.gz \
+	COPYFILE_DISABLE=1 tar --no-xattrs -czf \
+		dist/freebsd-riscv64/stage.tar.gz \
 		-C $(FREEBSD_STAGE) .
