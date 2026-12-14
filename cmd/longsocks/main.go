@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"syscall"
 	"time"
 
 	"github.com/markkurossi/longsocks"
@@ -50,15 +51,33 @@ func main() {
 }
 
 func discoverLocalnet() error {
-	addr, err := net.ResolveUDPAddr("udp", ":8103")
+	addr, err := net.ResolveUDPAddr("udp", "255.255.255.255:8103")
 	if err != nil {
 		return err
 	}
-	conn, err := net.DialUDP("udp", nil, addr)
+	conn, err := net.ListenUDP("udp", nil)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
+
+	// Enable UDP broadcast.
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		return err
+	}
+
+	var sockErr error
+	err = raw.Control(func(fd uintptr) {
+		sockErr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET,
+			syscall.SO_BROADCAST, 1)
+	})
+	if err != nil {
+		return err
+	}
+	if sockErr != nil {
+		return sockErr
+	}
 
 	req := control.LocalnetReq{
 		Magic: control.LocalnetReqMagic,
@@ -73,7 +92,7 @@ func discoverLocalnet() error {
 	if err != nil {
 		return err
 	}
-	_, err = conn.Write(data)
+	_, err = conn.WriteToUDP(data, addr)
 	if err != nil {
 		return err
 	}
