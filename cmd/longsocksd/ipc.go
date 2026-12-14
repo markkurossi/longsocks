@@ -15,10 +15,17 @@ import (
 	"net"
 	"os"
 	"strings"
+	"sync"
 	"text/template"
 
 	"github.com/markkurossi/longsocks"
 	"github.com/markkurossi/longsocks/log"
+	"github.com/markkurossi/longsocks/userauth"
+)
+
+var (
+	pendingUsers = make(map[[32]byte]*userauth.Registration)
+	pendingM     sync.Mutex
 )
 
 // IPC defines the local control IPC server.
@@ -227,6 +234,12 @@ func processCommand(args []string) ([]string, error) {
 			cmd.String(),
 			cmd2.String(),
 		}, nil
+
+	case "user-init":
+		if len(args) != 2 {
+			return nil, fmt.Errorf("usage: %v displayname", args[0])
+		}
+		return nil, fmt.Errorf("user-init not implemented yet")
 
 	case "ls", "list":
 		result := []string{"list"}

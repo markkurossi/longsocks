@@ -7,19 +7,39 @@
 package main
 
 import (
+	"crypto/ecdsa"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/binary"
+	"encoding/hex"
 	"flag"
 	"fmt"
 	"log"
 	"net"
+	"time"
 
 	"github.com/markkurossi/longsocks"
+	"github.com/markkurossi/longsocks/control"
+)
+
+var (
+	bo = binary.BigEndian
 )
 
 func main() {
+	localnet := flag.Bool("l", false, "localnet discovery")
 	daemon := flag.Bool("d", false, "daemon control")
 	socket := flag.String("socket", longsocks.Dirs.Socket(),
 		"control socket path")
 	flag.Parse()
+
+	if *localnet {
+		err := discoverLocalnet()
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
 
 	if *daemon {
 		err := daemonControl(*socket, flag.Args())
@@ -27,6 +47,84 @@ func main() {
 			log.Fatal(err)
 		}
 	}
+}
+
+func discoverLocalnet() error {
+	addr, err := net.ResolveUDPAddr("udp", ":8103")
+	if err != nil {
+		return err
+	}
+	conn, err := net.DialUDP("udp", nil, addr)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	req := control.LocalnetReq{
+		Magic: control.LocalnetReqMagic,
+	}
+	_, err = rand.Read(req.Cookie[:])
+	if err != nil {
+		return err
+	}
+	hash := sha256.Sum256(req.Cookie[:])
+
+	data, err := longsocks.Marshal(req)
+	if err != nil {
+		return err
+	}
+	_, err = conn.Write(data)
+	if err != nil {
+		return err
+	}
+
+	deadline := time.Now().Add(500 * time.Millisecond)
+
+	buf := make([]byte, 65536)
+
+	for time.Now().Before(deadline) {
+		conn.SetReadDeadline(deadline)
+		n, clientAddr, err := conn.ReadFromUDP(buf)
+		if err != nil {
+			continue
+		}
+		if n < 4 {
+			log.Printf("truncated message from %v", clientAddr)
+			continue
+		}
+		magic := bo.Uint32(buf)
+		if magic != control.LocalnetRespMagic {
+			log.Printf("invalid magic %04x from %v", magic, clientAddr)
+			continue
+		}
+		var resp control.LocalnetResp
+
+		_, err = longsocks.UnmarshalFrom(buf[:n], &resp)
+		if err != nil {
+			log.Printf("invalid packet from %v:\n%s",
+				clientAddr, hex.Dump(buf[:n]))
+			continue
+		}
+
+		cert, err := x509.ParseCertificate(resp.Certificate)
+		if err != nil {
+			log.Printf("invalid certificate from %v: %v", clientAddr, err)
+			continue
+		}
+		// XXX verify certificate against CA certificate.
+
+		pub, ok := cert.PublicKey.(*ecdsa.PublicKey)
+		if !ok {
+			log.Printf("invalid public key %T from %v",
+				cert.PublicKey, clientAddr)
+			continue
+		}
+		if ecdsa.VerifyASN1(pub, hash[:], resp.Signature) {
+			log.Printf("%v: %v", clientAddr, cert.DNSNames)
+		}
+	}
+
+	return nil
 }
 
 func daemonControl(socket string, args []string) error {

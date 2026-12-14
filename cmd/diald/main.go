@@ -96,6 +96,9 @@ func run() error {
 	log.Printf("signature algorithm: %v\n", identity.Cert.SignatureAlgorithm)
 	log.Printf("publickey algorithm: %v\n", identity.PublicKeyAlgorithm())
 
+	// Start localnet listener.
+	go localnet()
+
 	rootCAs, err := getCACertificates()
 	if err != nil {
 		return err

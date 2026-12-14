@@ -98,3 +98,19 @@ type ConnReq struct {
 	Port     uint16
 	Cookie   string
 }
+
+const (
+	LocalnetReqMagic  = 0x6c730001
+	LocalnetRespMagic = 0x6c730101
+)
+
+type LocalnetReq struct {
+	Magic  uint32
+	Cookie [32]byte
+}
+
+type LocalnetResp struct {
+	Magic       uint32
+	Signature   []byte
+	Certificate []byte
+}
