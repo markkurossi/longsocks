@@ -73,6 +73,8 @@ func NewHTTPD() (*HTTPD, error) {
 	mux.HandleFunc("POST /api/login/start", h.loginStart)
 	mux.HandleFunc("POST /api/login/finish", h.loginFinish)
 
+	mux.HandleFunc("POST /logout", h.logout)
+
 	staticFS, err := fs.Sub(webFS, "static")
 	if err != nil {
 		log.Fatal(err)
@@ -121,7 +123,7 @@ func (h *HTTPD) statsPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 
 	data := struct {
