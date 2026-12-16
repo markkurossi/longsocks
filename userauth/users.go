@@ -54,6 +54,22 @@ func usersDir() string {
 	return filepath.Join(longsocks.Dirs.State, "users")
 }
 
+func FindByID(id uuid.UUID) (*User, error) {
+	users := usersDir()
+
+	data, err := os.ReadFile(filepath.Join(users, id.String()))
+	if err != nil {
+		return nil, err
+	}
+	user := new(User)
+	err = json.Unmarshal(data, user)
+	if err != nil {
+		return nil, err
+	}
+
+	return user, nil
+}
+
 func FindByCredentialID(id []byte) (*User, error) {
 	users := usersDir()
 

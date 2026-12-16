@@ -8,12 +8,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-webauthn/webauthn/protocol"
@@ -549,34 +551,13 @@ func (h *HTTPD) loginFinish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Create a completely new authenticated session.
-	sessionToken, sessionKey, err := newOpaqueToken()
+	err = h.createSession(w, user, credential.ID)
 	if err != nil {
-		http.Error(w, "could not create authenticated session",
+		log.Errorf("create browser session: %v", err)
+		http.Error(w, "could not create session",
 			http.StatusInternalServerError)
 		return
 	}
-
-	sessionExpires := time.Now().Add(sessionTimeout)
-
-	h.m.Lock()
-	h.sessions[sessionKey] = browserSession{
-		UserID:       user.ID,
-		CredentialID: append([]byte(nil), credential.ID...),
-		CreatedAt:    time.Now(),
-		ExpiresAt:    sessionExpires,
-	}
-	h.m.Unlock()
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    sessionToken,
-		Path:     "/",
-		Secure:   true,
-		HttpOnly: true,
-		SameSite: http.SameSiteStrictMode,
-		Expires:  sessionExpires,
-		MaxAge:   int(sessionTimeout.Seconds()),
-	})
 
 	_ = json.NewEncoder(w).Encode(struct {
 		OK          bool   `json:"ok"`
@@ -585,4 +566,236 @@ func (h *HTTPD) loginFinish(w http.ResponseWriter, r *http.Request) {
 		OK:          true,
 		DisplayName: user.DisplayName,
 	})
+}
+
+func (h *HTTPD) createSession(w http.ResponseWriter, user *userauth.User,
+	credentialID []byte) error {
+
+	token, key, err := newOpaqueToken()
+	if err != nil {
+		return err
+	}
+
+	now := time.Now()
+	expires := now.Add(sessionTimeout)
+
+	session := browserSession{
+		UserID:       user.ID,
+		CredentialID: append([]byte(nil), credentialID...),
+		CreatedAt:    now,
+		ExpiresAt:    expires,
+	}
+
+	h.m.Lock()
+
+	// Opportunistically clean expired sessions.
+	for k, s := range h.sessions {
+		if now.After(s.ExpiresAt) {
+			delete(h.sessions, k)
+		}
+	}
+
+	h.sessions[key] = session
+	h.m.Unlock()
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    token,
+		Path:     "/",
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		Expires:  expires,
+		MaxAge:   int(sessionTimeout.Seconds()),
+	})
+
+	return nil
+}
+
+type contextKey int
+
+const userContextKey contextKey = iota
+
+func UserFromContext(ctx context.Context) (*userauth.User, bool) {
+	user, ok := ctx.Value(userContextKey).(*userauth.User)
+	return user, ok
+}
+
+func sessionKey(token string) ([32]byte, error) {
+	var zero [32]byte
+
+	raw, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil || len(raw) != 32 {
+		return zero, errors.New("invalid session token")
+	}
+
+	return sha256.Sum256(raw), nil
+}
+
+func (h *HTTPD) authenticateRequest(r *http.Request) (
+	*userauth.User, [32]byte, error) {
+
+	var zero [32]byte
+
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil {
+		return nil, zero, err
+	}
+
+	key, err := sessionKey(cookie.Value)
+	if err != nil {
+		return nil, zero, err
+	}
+
+	h.m.Lock()
+	session, ok := h.sessions[key]
+
+	if ok && time.Now().After(session.ExpiresAt) {
+		delete(h.sessions, key)
+		ok = false
+	}
+	h.m.Unlock()
+
+	if !ok {
+		return nil, key, errors.New("session expired")
+	}
+
+	// Always load the current user record. This means disabling
+	// an account takes effect without waiting for session expiry.
+	user, err := userauth.FindByID(session.UserID)
+	if err != nil || user == nil {
+		h.deleteSession(key)
+		return nil, key, errors.New("unknown user")
+	}
+
+	if user.Status != "active" {
+		h.revokeUserSessions(user.ID)
+		return nil, key, errors.New("user disabled")
+	}
+
+	// A session must remain tied to an existing credential.
+	credentialExists := false
+
+	for _, credential := range user.Credentials {
+		if bytes.Equal(credential.ID, session.CredentialID) {
+			credentialExists = true
+			break
+		}
+	}
+
+	if !credentialExists {
+		h.deleteSession(key)
+		return nil, key, errors.New("credential revoked")
+	}
+
+	return user, key, nil
+}
+
+func (h *HTTPD) deleteSession(key [32]byte) {
+	h.m.Lock()
+	delete(h.sessions, key)
+	h.m.Unlock()
+}
+
+func (h *HTTPD) requireSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+
+		user, key, err := h.authenticateRequest(r)
+		if err != nil {
+			// Remove stale cookies when possible.
+			if r.Header.Get("Cookie") != "" {
+				h.clearSessionCookie(w)
+			}
+
+			if strings.HasPrefix(r.URL.Path, "/api/") {
+				http.Error(w, "authentication required",
+					http.StatusUnauthorized)
+				return
+			}
+
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				http.Redirect(w, r, "/login",
+					http.StatusSeeOther)
+				return
+			}
+
+			http.Error(w, "authentication required", http.StatusUnauthorized)
+			return
+		}
+
+		// Ensure the session still exists before dispatching.
+		// This catches revocation that occurred during user lookup.
+		h.m.Lock()
+		_, ok := h.sessions[key]
+		h.m.Unlock()
+
+		if !ok {
+			h.clearSessionCookie(w)
+			http.Error(w, "authentication required", http.StatusUnauthorized)
+			return
+		}
+
+		ctx := context.WithValue(r.Context(), userContextKey, user)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (h *HTTPD) clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    "",
+		Path:     "/",
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   -1,
+	})
+}
+
+func (h *HTTPD) logout(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	if r.Header.Get("Origin") != h.origin {
+		http.Error(w, "invalid origin", http.StatusForbidden)
+		return
+	}
+
+	if cookie, err := r.Cookie(sessionCookieName); err == nil {
+		if key, err := sessionKey(cookie.Value); err == nil {
+			h.deleteSession(key)
+		}
+	}
+
+	h.clearSessionCookie(w)
+
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+func (h *HTTPD) revokeUserSessions(userID uuid.UUID) {
+	h.m.Lock()
+	defer h.m.Unlock()
+
+	for key, session := range h.sessions {
+		if session.UserID == userID {
+			delete(h.sessions, key)
+		}
+	}
+}
+
+func (h *HTTPD) revokeCredentialSessions(userID uuid.UUID,
+	credentialID []byte) {
+	h.m.Lock()
+	defer h.m.Unlock()
+
+	for key, session := range h.sessions {
+		if session.UserID == userID &&
+			bytes.Equal(session.CredentialID, credentialID) {
+			delete(h.sessions, key)
+		}
+	}
 }

@@ -23,6 +23,15 @@ import (
 //go:embed templates static
 var webFS embed.FS
 
+var (
+	funcMap = template.FuncMap{
+		"bytes": formatBytes,
+	}
+
+	tmpl = template.Must(template.New("index.html").Funcs(funcMap).
+		ParseFS(webFS, "templates/index.html"))
+)
+
 type DialdX struct {
 	ID             string
 	Address        string
@@ -65,39 +74,12 @@ type HTTPD struct {
 }
 
 func NewHTTPD() (*HTTPD, error) {
-	funcMap := template.FuncMap{
-		"bytes": formatBytes,
-	}
-	tmpl := template.Must(template.New("index.html").Funcs(funcMap).ParseFS(webFS, "templates/index.html"))
-
-	mux := http.NewServeMux()
-	staticFS, err := fs.Sub(webFS, "static")
-	if err != nil {
-		log.Fatal(err)
-	}
-	mux.Handle("/static/", http.StripPrefix("/static/",
-		http.FileServer(http.FS(staticFS))))
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
-			http.NotFound(w, r)
-			return
-		}
-		var buf bytes.Buffer
-		err := tmpl.Execute(&buf, getStats())
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			log.Errorf("HTTP template execution failed: %v", err)
-			return
-		}
-
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = buf.WriteTo(w)
-	})
-
 	wa, err := newWebAuthn()
 	if err != nil {
 		return nil, err
 	}
+
+	mux := http.NewServeMux()
 
 	h := &HTTPD{
 		server: &http.Server{
@@ -119,7 +101,41 @@ func NewHTTPD() (*HTTPD, error) {
 	mux.HandleFunc("POST /api/login/start", h.loginStart)
 	mux.HandleFunc("POST /api/login/finish", h.loginFinish)
 
+	staticFS, err := fs.Sub(webFS, "static")
+	if err != nil {
+		log.Fatal(err)
+	}
+	mux.Handle("/static/", http.StripPrefix("/static/",
+		http.FileServer(http.FS(staticFS))))
+	mux.Handle("/stats", h.requireSession(http.HandlerFunc(h.statsHandler)))
+	mux.Handle("/api/stats", h.requireSession(http.HandlerFunc(h.statsAPI)))
+
 	return h, nil
+}
+
+func (h *HTTPD) statsHandler(w http.ResponseWriter, r *http.Request) {
+	user, ok := UserFromContext(r.Context())
+	if !ok {
+		http.Error(w, "missing user context", http.StatusInternalServerError)
+		return
+	}
+	_ = user
+
+	var buf bytes.Buffer
+	err := tmpl.Execute(&buf, getStats())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		log.Errorf("HTTP template execution failed: %v", err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = buf.WriteTo(w)
+}
+
+func (h *HTTPD) statsAPI(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = buf.WriteTo("<html><body><h1>stats</h1></body></html>")
 }
 
 func getStats() *StatsPage {
