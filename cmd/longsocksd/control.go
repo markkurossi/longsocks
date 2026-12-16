@@ -293,10 +293,13 @@ func (diald *Diald) control() {
 }
 
 func (diald *Diald) eventLoop() error {
+	// First keepalive after 1s.
+	keepalive := 1 * time.Second
+
 	for {
 		select {
 		case cr := <-diald.ch:
-			cookie, err := NewAppConnReq(cr.Conn)
+			cookie, err := NewAppConnReq(diald, cr.Conn)
 			if err != nil {
 				diald.errorf("failed to create connection request: %v", err)
 				cr.Conn.Close()
@@ -317,7 +320,10 @@ func (diald *Diald) eventLoop() error {
 				diald.Seen()
 			}
 
-		case <-time.After(30 * time.Second):
+		case <-time.After(keepalive):
+			// Subsequent keepalives after 30s.
+			keepalive = 30 * time.Second
+
 			reqTime := time.Now().UnixMicro()
 			t, data, err := control.RPC(diald.conn, control.Ping{
 				Time: uint64(reqTime),

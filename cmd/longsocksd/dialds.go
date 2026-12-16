@@ -21,11 +21,16 @@ import (
 )
 
 var (
+	dialdsM       sync.Mutex
 	dialds        = make(map[string]*Diald)
 	registrations = make(map[string]*Diald)
-	appConnReqs   = make(map[string]net.Conn)
-	m             sync.Mutex
+	appConnReqs   = make(map[string]appConn)
 )
+
+type appConn struct {
+	diald *Diald
+	conn  net.Conn
+}
 
 type Diald struct {
 	Names          []string                `json:"names"`
@@ -65,25 +70,25 @@ func (diald *Diald) String() string {
 }
 
 func (diald *Diald) Seen() {
-	m.Lock()
+	dialdsM.Lock()
 	diald.LastSeen = time.Now()
-	m.Unlock()
+	dialdsM.Unlock()
 }
 
 func (diald *Diald) SetHealthy(healthy bool) {
-	m.Lock()
+	dialdsM.Lock()
 	diald.Healthy = healthy
-	m.Unlock()
+	dialdsM.Unlock()
 }
 
 func (diald *Diald) UpdateTelemetry(mem sysinfo.MemInfo, swap sysinfo.SwapInfo,
 	temperature sysinfo.TemperatureInfo) {
 
-	m.Lock()
+	dialdsM.Lock()
 	diald.MemInfo = mem
 	diald.SwapInfo = swap
 	diald.Temperature = temperature
-	m.Unlock()
+	dialdsM.Unlock()
 }
 
 func (diald *Diald) infof(format string, args ...interface{}) {
@@ -108,8 +113,8 @@ func NewRegistration(hostname string) (*Diald, error) {
 	}
 	idstr := id.String()
 
-	m.Lock()
-	defer m.Unlock()
+	dialdsM.Lock()
+	defer dialdsM.Unlock()
 
 	registrations[idstr] = host
 
@@ -117,8 +122,8 @@ func NewRegistration(hostname string) (*Diald, error) {
 }
 
 func Registration(id string) (*Diald, error) {
-	m.Lock()
-	defer m.Unlock()
+	dialdsM.Lock()
+	defer dialdsM.Unlock()
 
 	diald, ok := registrations[id]
 	if !ok {
@@ -133,8 +138,8 @@ func Registration(id string) (*Diald, error) {
 func CookieRegistration(cookie []byte) (*Diald, error) {
 	prefix := fmt.Sprintf("%X", cookie)
 
-	m.Lock()
-	defer m.Unlock()
+	dialdsM.Lock()
+	defer dialdsM.Unlock()
 
 	for id, diald := range registrations {
 		if strings.HasPrefix(id, prefix) {
@@ -171,16 +176,16 @@ func NewHost(names []string, conn net.Conn, allowedPorts []int,
 		diald.AllowedPorts[port] = true
 	}
 
-	m.Lock()
+	dialdsM.Lock()
 	for _, name := range names {
 		dialds[name] = diald
 	}
-	m.Unlock()
+	dialdsM.Unlock()
 
 	diald.control()
 
-	m.Lock()
-	defer m.Unlock()
+	dialdsM.Lock()
+	defer dialdsM.Unlock()
 
 	for _, name := range names {
 		d, ok := dialds[name]
@@ -192,8 +197,8 @@ func NewHost(names []string, conn net.Conn, allowedPorts []int,
 }
 
 func LookupHost(ip net.IP, hostname string) (*Diald, error) {
-	m.Lock()
-	defer m.Unlock()
+	dialdsM.Lock()
+	defer dialdsM.Unlock()
 
 	if len(hostname) > 0 {
 		diald, ok := dialds[hostname]
@@ -206,26 +211,29 @@ func LookupHost(ip net.IP, hostname string) (*Diald, error) {
 	return nil, fmt.Errorf("address %v is not registered", ip)
 }
 
-func NewAppConnReq(conn net.Conn) (string, error) {
+func NewAppConnReq(diald *Diald, conn net.Conn) (string, error) {
 	id, err := uuid.New()
 	if err != nil {
 		return "", err
 	}
 	idstr := id.String()
 
-	m.Lock()
-	defer m.Unlock()
+	dialdsM.Lock()
+	defer dialdsM.Unlock()
 
-	appConnReqs[idstr] = conn
+	appConnReqs[idstr] = appConn{
+		diald: diald,
+		conn:  conn,
+	}
 
 	return idstr, nil
 }
 
 func NewAppConn(conn net.Conn, cookie string) {
 
-	m.Lock()
+	dialdsM.Lock()
 	appConn, ok := appConnReqs[cookie]
-	m.Unlock()
+	dialdsM.Unlock()
 
 	if !ok {
 		log.Errorf("unknown appcon %v", cookie)
@@ -233,14 +241,19 @@ func NewAppConn(conn net.Conn, cookie string) {
 	}
 	delete(appConnReqs, cookie)
 
-	err := socks5.Response(appConn, socks5.ReplySucceeded, nil, "", 0)
+	err := socks5.Response(appConn.conn, socks5.ReplySucceeded, nil, "", 0)
 	if err != nil {
 		log.Errorf("SOCK5 reply error: %v", err)
-		appConn.Close()
+		appConn.conn.Close()
 		conn.Close()
 		return
 	}
 
-	control.Relay(appConn, conn)
+	in, out := control.Relay(appConn.conn, conn)
+	dialdsM.Lock()
+	appConn.diald.BytesIn += uint64(in)
+	appConn.diald.BytesOut += uint64(out)
+	dialdsM.Unlock()
+
 	log.Infof("appcon %v closed", cookie)
 }

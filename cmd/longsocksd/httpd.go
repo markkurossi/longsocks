@@ -166,8 +166,8 @@ type StatsResponse struct {
 // dialdStatsSnapshot returns one snapshot per connected diald.
 // A diald may be registered under multiple DNS names.
 func dialdStatsSnapshot() []DialdStats {
-	m.Lock()
-	defer m.Unlock()
+	dialdsM.Lock()
+	defer dialdsM.Unlock()
 
 	seen := make(map[*Diald]bool)
 	result := make([]DialdStats, 0, len(dialds))
