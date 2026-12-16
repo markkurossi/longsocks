@@ -233,13 +233,13 @@ func NewAppConn(conn net.Conn, cookie string) {
 
 	dialdsM.Lock()
 	appConn, ok := appConnReqs[cookie]
+	delete(appConnReqs, cookie)
 	dialdsM.Unlock()
 
 	if !ok {
 		log.Errorf("unknown appcon %v", cookie)
 		return
 	}
-	delete(appConnReqs, cookie)
 
 	err := socks5.Response(appConn.conn, socks5.ReplySucceeded, nil, "", 0)
 	if err != nil {
