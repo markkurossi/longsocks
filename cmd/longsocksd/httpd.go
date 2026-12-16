@@ -34,36 +34,6 @@ var (
 			ParseFS(webFS, "templates/stats.html"))
 )
 
-type DialdX struct {
-	ID             string
-	Address        string
-	Version        string
-	ConnectedSince time.Time
-	LastSeen       time.Time
-	Healthy        bool
-	Connections    int
-	BytesIn        uint64
-	BytesOut       uint64
-}
-
-type Connection struct {
-	ID          string
-	Diald       string
-	Client      string
-	Destination string
-	Started     time.Time
-	BytesIn     uint64
-	BytesOut    uint64
-	State       string
-}
-
-type StatsPage struct {
-	GeneratedAt time.Time
-	Dialds      []*Diald
-	Connections []Connection
-	NumHealthy  int
-}
-
 type HTTPD struct {
 	server   *http.Server
 	webAuthn *webauthn.WebAuthn
@@ -117,124 +87,6 @@ func NewHTTPD() (*HTTPD, error) {
 	return h, nil
 }
 
-func (h *HTTPD) statsPage(w http.ResponseWriter, r *http.Request) {
-	user, ok := UserFromContext(r.Context())
-	if !ok {
-		http.Error(w, "authentication required", http.StatusUnauthorized)
-		return
-	}
-
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-
-	data := struct {
-		DisplayName string
-	}{
-		DisplayName: user.DisplayName,
-	}
-
-	if err := statsTemplate.Execute(w, data); err != nil {
-		log.Errorf("render statistics page: %v", err)
-	}
-}
-
-func getStats() *StatsPage {
-	// Replace these demo values with your actual Longsocks registry/metrics.
-	now := time.Now()
-
-	fmt.Printf("dialds: %v\n", dialds)
-
-	var dialds []*Diald
-	var numHealthy int
-
-	m.Lock()
-	for _, diald := range dialds {
-		dialds = append(dialds, diald)
-		if diald.Healthy {
-			numHealthy++
-		}
-	}
-	m.Unlock()
-
-	dialdsX := []DialdX{
-		{
-			ID:             "builder",
-			Address:        "192.0.2.41:48321",
-			Version:        "0.1.0",
-			ConnectedSince: now.Add(-18 * time.Hour),
-			LastSeen:       now.Add(-2 * time.Second),
-			Healthy:        true,
-			Connections:    2,
-			BytesIn:        184 * 1024 * 1024,
-			BytesOut:       91 * 1024 * 1024,
-		},
-		{
-			ID:             "nas",
-			Address:        "192.0.2.77:39112",
-			Version:        "0.1.0",
-			ConnectedSince: now.Add(-6 * 24 * time.Hour),
-			LastSeen:       now.Add(-4 * time.Second),
-			Healthy:        true,
-			Connections:    1,
-			BytesIn:        4 * 1024 * 1024,
-			BytesOut:       12 * 1024 * 1024,
-		},
-		{
-			ID:             "riscv",
-			Address:        "192.0.2.91:44701",
-			Version:        "0.1.0",
-			ConnectedSince: now.Add(-3 * time.Minute),
-			LastSeen:       now.Add(-45 * time.Second),
-			Healthy:        false,
-			Connections:    0,
-			BytesIn:        0,
-			BytesOut:       0,
-		},
-	}
-	_ = dialdsX
-
-	connections := []Connection{
-		{
-			ID:          "c-1042",
-			Diald:       "builder",
-			Client:      "10.10.0.15:53218",
-			Destination: "builder.lab.ephemelier.com:22",
-			Started:     now.Add(-27 * time.Minute),
-			BytesIn:     83 * 1024 * 1024,
-			BytesOut:    21 * 1024 * 1024,
-			State:       "active",
-		},
-		{
-			ID:          "c-1041",
-			Diald:       "builder",
-			Client:      "10.10.0.15:53174",
-			Destination: "builder.lab.ephemelier.com:22",
-			Started:     now.Add(-2 * time.Hour),
-			BytesIn:     101 * 1024 * 1024,
-			BytesOut:    70 * 1024 * 1024,
-			State:       "active",
-		},
-		{
-			ID:          "c-1040",
-			Diald:       "nas",
-			Client:      "10.10.0.20:49822",
-			Destination: "nas.lab.ephemelier.com:22",
-			Started:     now.Add(-11 * time.Minute),
-			BytesIn:     4 * 1024 * 1024,
-			BytesOut:    12 * 1024 * 1024,
-			State:       "active",
-		},
-	}
-
-	return &StatsPage{
-		GeneratedAt: time.Now(),
-		Dialds:      dialds,
-		Connections: connections,
-		NumHealthy:  numHealthy,
-	}
-}
-
 func (httpd *HTTPD) Run() {
 	log.Infof("Longsocks statistics: http://localhost%s", httpd.server.Addr)
 	log.Fatal(httpd.server.ListenAndServe())
@@ -259,6 +111,28 @@ func formatBytes(n uint64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTPE"[exp])
+}
+
+func (h *HTTPD) statsPage(w http.ResponseWriter, r *http.Request) {
+	user, ok := UserFromContext(r.Context())
+	if !ok {
+		http.Error(w, "authentication required", http.StatusUnauthorized)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+
+	data := struct {
+		DisplayName string
+	}{
+		DisplayName: user.DisplayName,
+	}
+
+	if err := statsTemplate.Execute(w, data); err != nil {
+		log.Errorf("render statistics page: %v", err)
+	}
 }
 
 // DialdStats is the public representation of a connected diald.
