@@ -7,6 +7,8 @@
 package main
 
 import (
+	"bytes"
+	"crypto/tls"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -51,6 +53,16 @@ func NewHTTPD() (*HTTPD, error) {
 		return nil, err
 	}
 
+	httpsCert, err := identity.HTTPSCertificate(config)
+	if err != nil {
+		return nil, err
+	}
+
+	tlsConfig := &tls.Config{
+		Certificates: []tls.Certificate{httpsCert},
+		MinVersion:   tls.VersionTLS12,
+	}
+
 	mux := http.NewServeMux()
 
 	h := &HTTPD{
@@ -58,6 +70,7 @@ func NewHTTPD() (*HTTPD, error) {
 			Addr:              config.Longsocksd.HTTP.Listen,
 			Handler:           logging(mux),
 			ReadHeaderTimeout: 5 * time.Second,
+			TLSConfig:         tlsConfig,
 		},
 		webAuthn:      wa,
 		origin:        config.WebAuthnOrigin(),
@@ -90,8 +103,8 @@ func NewHTTPD() (*HTTPD, error) {
 }
 
 func (httpd *HTTPD) Run() {
-	log.Infof("Longsocks statistics: http://localhost%s", httpd.server.Addr)
-	log.Fatal(httpd.server.ListenAndServe())
+	log.Infof("Longsocks statistics: %v", config.WebAuthnOrigin())
+	log.Fatal(httpd.server.ListenAndServeTLS("", ""))
 }
 
 func logging(next http.Handler) http.Handler {
@@ -124,7 +137,18 @@ func (h *HTTPD) statsPage(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Frame-Options", "DENY")
+	w.Header().Set(
+		"Content-Security-Policy",
+		"default-src 'none'; "+
+			"script-src 'self'; "+
+			"style-src 'self'; "+
+			"connect-src 'self'; "+
+			"base-uri 'none'; "+
+			"form-action 'self'; "+
+			"frame-ancestors 'none'",
+	)
 
 	data := struct {
 		DisplayName string
@@ -132,9 +156,18 @@ func (h *HTTPD) statsPage(w http.ResponseWriter, r *http.Request) {
 		DisplayName: user.DisplayName,
 	}
 
-	if err := statsTemplate.Execute(w, data); err != nil {
+	var buf bytes.Buffer
+	if err := statsTemplate.Execute(&buf, data); err != nil {
 		log.Errorf("render statistics page: %v", err)
+		http.Error(w, "Internal server error",
+			http.StatusInternalServerError)
+		return
 	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = buf.WriteTo(w)
+
 }
 
 // DialdStats is the public representation of a connected diald.

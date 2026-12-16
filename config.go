@@ -55,7 +55,7 @@ type Config struct {
 func (cfg *Config) WebAuthnOrigin() string {
 	addr := cfg.Longsocksd.HTTP.Listen
 
-	url := "http://"
+	url := "https://"
 
 	idx := strings.LastIndex(addr, ":")
 	if idx == 0 {

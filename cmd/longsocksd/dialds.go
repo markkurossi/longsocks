@@ -249,6 +249,16 @@ func NewAppConn(conn net.Conn, cookie string) {
 		return
 	}
 
+	dialdsM.Lock()
+	appConn.diald.Connections++
+	dialdsM.Unlock()
+
+	defer func() {
+		dialdsM.Lock()
+		appConn.diald.Connections--
+		dialdsM.Unlock()
+	}()
+
 	in, out := control.Relay(appConn.conn, conn)
 	dialdsM.Lock()
 	appConn.diald.BytesIn += uint64(in)

@@ -18,6 +18,7 @@ import (
 	"math"
 	"math/big"
 	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"time"
@@ -50,6 +51,81 @@ func (id *Identity) TLSCertificate() tls.Certificate {
 		PrivateKey:  id.Priv,
 		Leaf:        id.Cert,
 	}
+}
+
+func (id *Identity) HTTPSCertificate(config *Config) (tls.Certificate, error) {
+	// Use P-256 for browser TLS compatibility.
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+
+	serial, err := rand.Int(rand.Reader, big.NewInt(math.MaxInt64))
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+
+	// Include the same SANs as the existing Longsocks CA,
+	// plus the hostname configured for the WebAuthn origin.
+	dnsNames := append([]string(nil), id.Cert.DNSNames...)
+	ipAddresses := append([]net.IP(nil), id.Cert.IPAddresses...)
+
+	origin, err := url.Parse(config.WebAuthnOrigin())
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+
+	host := origin.Hostname()
+	if ip := net.ParseIP(host); ip != nil {
+		ipAddresses = append(ipAddresses, ip)
+	} else if host != "" {
+		dnsNames = append(dnsNames, host)
+	}
+
+	now := time.Now()
+
+	tmpl := &x509.Certificate{
+		SerialNumber:       serial,
+		Subject:            id.Cert.Subject,
+		NotBefore:          now.Add(-time.Minute),
+		NotAfter:           now.AddDate(1, 0, 0),
+		SignatureAlgorithm: x509.ECDSAWithSHA512,
+
+		KeyUsage:    x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+
+		BasicConstraintsValid: true,
+		AuthorityKeyId:        id.Cert.SubjectKeyId,
+
+		DNSNames:    dnsNames,
+		IPAddresses: ipAddresses,
+	}
+
+	// The P-521 CA signs a certificate containing a P-256 public key.
+	der, err := x509.CreateCertificate(
+		rand.Reader,
+		tmpl,
+		id.Cert,
+		&key.PublicKey,
+		id.Priv,
+	)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+
+	return tls.Certificate{
+		Certificate: [][]byte{
+			der,
+			id.Cert.Raw,
+		},
+		PrivateKey: key,
+		Leaf:       leaf,
+	}, nil
 }
 
 func (id *Identity) CreateHostCertificate(cfg *Config, dnsNames []string,

@@ -270,6 +270,9 @@ func processCommand(args []string) ([]string, error) {
 		return nil, fmt.Errorf("user-init not implemented yet")
 
 	case "ls", "list":
+		dialdsM.Lock()
+		defer dialdsM.Unlock()
+
 		result := []string{"list"}
 		for k, v := range dialds {
 			var id string
