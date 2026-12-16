@@ -1,18 +1,107 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Longsocks - Register</title>
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <meta name="theme-color" content="#f5f6f8">
+
+    <title>Register - Longsocks</title>
+
     <link rel="stylesheet" href="/static/style.css">
     <script src="/static/enroll.js" defer></script>
 </head>
-<body>
-    <main>
-        <h1>Longsocks</h1>
-        <h2>Passkey registration</h2>
+<body class="auth-page">
 
-        <p id="status">Initializing registration...</p>
-    </main>
+<header class="site-header">
+    <a class="brand" href="https://www.ephemelier.com/">
+        <span class="brand-name">ephemelier</span>
+        <span class="brand-divider">/</span>
+        <span class="brand-description">
+            RESEARCH & ENGINEERING
+        </span>
+    </a>
+    <span class="header-product">LONGSOCKS</span>
+</header>
+
+<main class="auth-main">
+    <section class="auth-content">
+
+        <div class="eyebrow">
+            <span class="status-dot"></span>
+            LONGSOCKS / PASSKEY ENROLLMENT
+        </div>
+
+        <h1>Secure your access.</h1>
+
+        <p class="auth-description">
+            Create a passkey to access your Longsocks
+            infrastructure. No passwords required.
+        </p>
+
+        <div class="auth-card">
+
+            <div class="auth-card-heading">
+                <div class="auth-icon">
+                    <svg viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.6"
+                         stroke-linecap="round"
+                         stroke-linejoin="round"
+                         aria-hidden="true">
+                        <path d="M12 11a2 2 0 0 0-2 2"/>
+                        <path d="M12 7a6 6 0 0 0-6 6"/>
+                        <path d="M12 3a10 10 0 0 0-10 10"/>
+                        <path d="M14 13c0 3-1 5-2 7"/>
+                        <path d="M18 13a6 6 0 0 0-6-6"/>
+                        <path d="M22 13A10 10 0 0 0 12 3"/>
+                        <path d="M16 17c-.3 1.5-.8 2.7-1.6 4"/>
+                    </svg>
+                </div>
+
+                <div>
+                    <h2>Passkey registration</h2>
+                    <p>Use Touch ID, Windows Hello or a security key.</p>
+                </div>
+            </div>
+
+            <div class="auth-status"
+                 id="status"
+                 role="status"
+                 aria-live="polite">
+                Preparing passkey registration...
+            </div>
+
+            <div class="auth-security">
+                <svg viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.6"
+                     aria-hidden="true">
+                    <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/>
+                    <path d="m9 12 2 2 4-4"/>
+                </svg>
+                <span>
+                    Your private key stays on your device.
+                </span>
+            </div>
+
+        </div>
+
+        <p class="auth-caption">
+            Registration authorized by a one-time invitation
+        </p>
+
+    </section>
+</main>
+
+<footer class="site-footer">
+    <span>LONGSOCKS</span>
+    <span>AN EPHEMELIER PROJECT</span>
+</footer>
+
 </body>
 </html>

@@ -1,0 +1,90 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f6f8">
+
+    <title>Host overview - Longsocks</title>
+
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/dashboard.js" defer></script>
+</head>
+<body class="auth-page dashboard-page">
+
+<header class="site-header">
+    <a class="brand" href="https://www.ephemelier.com/">
+        <span class="brand-name">ephemelier</span>
+        <span class="brand-divider">/</span>
+        <span class="brand-description">RESEARCH & ENGINEERING</span>
+    </a>
+
+    <div class="header-actions">
+        <span class="header-product">LONGSOCKS</span>
+
+        <span class="user-label" id="user-name">{{.DisplayName}}</span>
+
+        <form action="/logout" method="post">
+            <button class="logout-button" type="submit"
+                    title="Sign out">
+                Sign out
+            </button>
+        </form>
+    </div>
+</header>
+
+<main class="dashboard-main">
+
+    <section class="dashboard-heading">
+        <div>
+            <div class="eyebrow">
+                <span class="status-dot"></span>
+                LONGSOCKS / INFRASTRUCTURE
+            </div>
+
+            <h1>Host overview</h1>
+
+            <p class="dashboard-description">
+                Connectivity and resource monitoring across your
+                Longsocks diald hosts.
+            </p>
+        </div>
+
+        <div class="overview-indicator">
+            <span class="status-dot"></span>
+            <span id="overview-status">All systems operational</span>
+        </div>
+    </section>
+
+    <section class="summary-grid" id="overview-summary"
+             aria-label="Infrastructure summary">
+    </section>
+
+    <section class="hosts-section">
+        <div class="section-heading">
+            <div>
+                <h2>Diald hosts</h2>
+                <p>Registered machines and their current status.</p>
+            </div>
+
+            <div class="section-meta">
+              <span class="host-count" id="host-count">Loading...</span>
+              <span class="last-updated" id="last-updated"></span>
+            </div>
+        </div>
+
+        <div class="host-list" id="host-list">
+            <p class="loading-message">Loading hosts...</p>
+        </div>
+    </section>
+
+</main>
+
+<footer class="site-footer">
+    <span>LONGSOCKS</span>
+    <span>AN EPHEMELIER PROJECT</span>
+</footer>
+
+</body>
+</html>

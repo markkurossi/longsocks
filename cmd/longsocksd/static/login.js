@@ -148,8 +148,8 @@ async function login() {
         status.textContent =
             "Signed in successfully as " + result.display_name + ".";
 
-        // We'll redirect to the statistics page once it is protected
-        // by the authentication middleware.
+        // Redirect to the statistics page.
+        window.location.assign("/");
     } catch (err) {
         console.error("Login failed:", err);
 

@@ -350,9 +350,8 @@ func (diald *Diald) eventLoop() error {
 					diald, time.Duration(rtt*1000), time.Duration(netRTT*1000),
 					time.Duration(d*1000))
 
-				diald.MemInfo = msg.MemInfo
-				diald.SwapInfo = msg.SwapInfo
-				diald.Temperature = msg.Temperature
+				diald.UpdateTelemetry(msg.MemInfo, msg.SwapInfo,
+					msg.Temperature)
 
 				log.Debugf("%v mem: %v/%v, swap: %v/%v",
 					diald,

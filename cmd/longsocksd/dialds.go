@@ -28,20 +28,20 @@ var (
 )
 
 type Diald struct {
-	Names          []string
-	ID             string
-	AllowedPorts   map[int]bool
-	AgentInfo      sysinfo.AgentInfo
-	HostInfo       sysinfo.HostInfo
-	MemInfo        sysinfo.MemInfo
-	SwapInfo       sysinfo.SwapInfo
-	Temperature    sysinfo.TemperatureInfo
-	ConnectedSince time.Time
-	LastSeen       time.Time
-	Healthy        bool
-	Connections    int
-	BytesIn        uint64
-	BytesOut       uint64
+	Names          []string                `json:"names"`
+	ID             string                  `json:"id"`
+	AllowedPorts   map[int]bool            `json:"allowed_ports"`
+	AgentInfo      sysinfo.AgentInfo       `json:"agent_info"`
+	HostInfo       sysinfo.HostInfo        `json:"host_info"`
+	MemInfo        sysinfo.MemInfo         `json:"mem_info"`
+	SwapInfo       sysinfo.SwapInfo        `json:"swap_info"`
+	Temperature    sysinfo.TemperatureInfo `json:"temperature"`
+	ConnectedSince time.Time               `json:"connected_since"`
+	LastSeen       time.Time               `json:"last_seen"`
+	Healthy        bool                    `json:"healthy"`
+	Connections    int                     `json:"connections"`
+	BytesIn        uint64                  `json:"bytes_in"`
+	BytesOut       uint64                  `json:"bytes_out"`
 	ch             chan ConnReq
 	conn           net.Conn
 }
@@ -65,11 +65,25 @@ func (diald *Diald) String() string {
 }
 
 func (diald *Diald) Seen() {
+	m.Lock()
 	diald.LastSeen = time.Now()
+	m.Unlock()
 }
 
 func (diald *Diald) SetHealthy(healthy bool) {
+	m.Lock()
 	diald.Healthy = healthy
+	m.Unlock()
+}
+
+func (diald *Diald) UpdateTelemetry(mem sysinfo.MemInfo, swap sysinfo.SwapInfo,
+	temperature sysinfo.TemperatureInfo) {
+
+	m.Lock()
+	diald.MemInfo = mem
+	diald.SwapInfo = swap
+	diald.Temperature = temperature
+	m.Unlock()
 }
 
 func (diald *Diald) infof(format string, args ...interface{}) {
