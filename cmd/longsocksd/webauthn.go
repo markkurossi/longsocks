@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/markkurossi/go-libs/uuid"
 	"github.com/markkurossi/longsocks/log"
 	"github.com/markkurossi/longsocks/userauth"
 )
@@ -25,7 +26,25 @@ import (
 const (
 	enrollCookieName  = "__Host-longsocks-enroll"
 	maxCredentialSize = 1 << 20 // 1 MiB
+
+	loginCookieName   = "__Host-longsocks_login"
+	sessionCookieName = "__Host-longsocks_session"
+
+	loginTimeout   = 5 * time.Minute
+	sessionTimeout = 12 * time.Hour
 )
+
+type loginCeremony struct {
+	Session   webauthn.SessionData
+	ExpiresAt time.Time
+}
+
+type browserSession struct {
+	UserID       uuid.UUID
+	CredentialID []byte
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+}
 
 func newWebAuthn() (*webauthn.WebAuthn, error) {
 	return webauthn.New(&webauthn.Config{
@@ -303,5 +322,267 @@ func (h *HTTPD) enrollFinish(w http.ResponseWriter, r *http.Request) {
 		OK bool `json:"ok"`
 	}{
 		OK: true,
+	})
+}
+
+func newOpaqueToken() (string, [32]byte, error) {
+	var raw, zero [32]byte
+
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", zero, err
+	}
+
+	return base64.RawURLEncoding.EncodeToString(raw[:]),
+		sha256.Sum256(raw[:]), nil
+}
+
+func (h *HTTPD) loginPage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Frame-Options", "DENY")
+	w.Header().Set(
+		"Content-Security-Policy",
+		"default-src 'none'; "+
+			"script-src 'self'; "+
+			"style-src 'self'; "+
+			"connect-src 'self'; "+
+			"base-uri 'none'; "+
+			"form-action 'self'; "+
+			"frame-ancestors 'none'",
+	)
+
+	http.ServeFileFS(w, r, webFS, "static/login.html")
+}
+
+func (h *HTTPD) loginStart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	if r.Header.Get("Origin") != h.origin {
+		http.Error(w, "invalid origin", http.StatusForbidden)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+
+	assertion, state, err := h.webAuthn.BeginDiscoverableLogin(
+		webauthn.WithUserVerification(protocol.VerificationRequired),
+		webauthn.WithLoginOrigin(h.origin),
+	)
+	if err != nil {
+		log.Errorf("begin WebAuthn login: %v", err)
+		http.Error(w, "could not start login",
+			http.StatusInternalServerError)
+		return
+	}
+
+	token, key, err := newOpaqueToken()
+	if err != nil {
+		http.Error(w, "could not create login session",
+			http.StatusInternalServerError)
+		return
+	}
+
+	expires := time.Now().Add(loginTimeout)
+
+	// Preserve a shorter expiration if the WebAuthn library
+	// has configured an enforced timeout.
+	if !state.Expires.IsZero() && state.Expires.Before(expires) {
+		expires = state.Expires
+	}
+
+	h.m.Lock()
+
+	// Opportunistically remove expired ceremonies.
+	now := time.Now()
+	for k, v := range h.pendingLogins {
+		if now.After(v.ExpiresAt) {
+			delete(h.pendingLogins, k)
+		}
+	}
+
+	h.pendingLogins[key] = loginCeremony{
+		Session:   *state,
+		ExpiresAt: expires,
+	}
+
+	h.m.Unlock()
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     loginCookieName,
+		Value:    token,
+		Path:     "/",
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		Expires:  expires,
+		MaxAge:   int(time.Until(expires).Seconds()),
+	})
+
+	// CredentialAssertion already has the required JSON
+	// wrapper: {"publicKey": {...}}.
+	if err := json.NewEncoder(w).Encode(assertion); err != nil {
+		log.Errorf("encode WebAuthn login options: %v", err)
+	}
+}
+
+func (h *HTTPD) loginFinish(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	if r.Header.Get("Origin") != h.origin {
+		http.Error(w, "invalid origin", http.StatusForbidden)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+
+	cookie, err := r.Cookie(loginCookieName)
+	if err != nil {
+		http.Error(w, "login session missing", http.StatusUnauthorized)
+		return
+	}
+
+	raw, err := base64.RawURLEncoding.DecodeString(cookie.Value)
+	if err != nil || len(raw) != 32 {
+		http.Error(w, "invalid login session", http.StatusUnauthorized)
+		return
+	}
+
+	key := sha256.Sum256(raw)
+
+	// Clear the login cookie on every finish attempt.
+	http.SetCookie(w, &http.Cookie{
+		Name:     loginCookieName,
+		Value:    "",
+		Path:     "/",
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   -1,
+	})
+
+	// Consume the challenge atomically.
+	h.m.Lock()
+
+	ceremony, ok := h.pendingLogins[key]
+	delete(h.pendingLogins, key)
+
+	h.m.Unlock()
+
+	if !ok || time.Now().After(ceremony.ExpiresAt) {
+		http.Error(w, "login session expired", http.StatusGone)
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 128*1024)
+
+	// Resolve the discoverable credential to a Longsocks user.
+	lookupUser := func(rawID, userHandle []byte) (webauthn.User, error) {
+		user, err := userauth.FindByCredentialID(rawID)
+		if err != nil || user == nil {
+			return nil, errors.New("unknown credential")
+		}
+
+		if user.Status != "active" {
+			return nil, errors.New("account is not active")
+		}
+
+		if !bytes.Equal(user.Handle, userHandle) {
+			return nil, errors.New("user handle mismatch")
+		}
+
+		return user, nil
+	}
+
+	// Verify challenge, origin, RP ID, user verification,
+	// credential ownership and assertion signature.
+	passkeyUser, credential, err := h.webAuthn.FinishPasskeyLogin(
+		lookupUser, ceremony.Session, r)
+	if err != nil {
+		log.Debugf("WebAuthn login failed: %v", err)
+		http.Error(w, "passkey authentication failed", http.StatusUnauthorized)
+		return
+	}
+
+	user, ok := passkeyUser.(*userauth.User)
+	if !ok || credential == nil {
+		http.Error(w, "invalid authentication result",
+			http.StatusInternalServerError)
+		return
+	}
+
+	// FinishPasskeyLogin returns an updated credential with
+	// the authenticator counter and flags. Replace the stored
+	// credential before issuing the session.
+	found := false
+
+	for i := range user.Credentials {
+		if bytes.Equal(user.Credentials[i].ID, credential.ID) {
+			user.Credentials[i] = *credential
+			found = true
+			break
+		}
+	}
+	if !found {
+		http.Error(w, "credential not found", http.StatusUnauthorized)
+		return
+	}
+
+	err = user.Save()
+	if err != nil {
+		log.Errorf("save authenticated user %s: %v", user.ID, err)
+		http.Error(w, "could not update user", http.StatusInternalServerError)
+		return
+	}
+
+	// Create a completely new authenticated session.
+	sessionToken, sessionKey, err := newOpaqueToken()
+	if err != nil {
+		http.Error(w, "could not create authenticated session",
+			http.StatusInternalServerError)
+		return
+	}
+
+	sessionExpires := time.Now().Add(sessionTimeout)
+
+	h.m.Lock()
+	h.sessions[sessionKey] = browserSession{
+		UserID:       user.ID,
+		CredentialID: append([]byte(nil), credential.ID...),
+		CreatedAt:    time.Now(),
+		ExpiresAt:    sessionExpires,
+	}
+	h.m.Unlock()
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    sessionToken,
+		Path:     "/",
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		Expires:  sessionExpires,
+		MaxAge:   int(sessionTimeout.Seconds()),
+	})
+
+	_ = json.NewEncoder(w).Encode(struct {
+		OK          bool   `json:"ok"`
+		DisplayName string `json:"display_name"`
+	}{
+		OK:          true,
+		DisplayName: user.DisplayName,
 	})
 }

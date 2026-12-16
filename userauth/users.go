@@ -7,10 +7,12 @@
 package userauth
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -48,8 +50,45 @@ func NewUser(name, status string) (*User, error) {
 	}, nil
 }
 
+func usersDir() string {
+	return filepath.Join(longsocks.Dirs.State, "users")
+}
+
+func FindByCredentialID(id []byte) (*User, error) {
+	users := usersDir()
+
+	entries, err := os.ReadDir(users)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+
+		data, err := os.ReadFile(filepath.Join(users, entry.Name()))
+		if err != nil {
+			return nil, err
+		}
+
+		var user User
+		err = json.Unmarshal(data, &user)
+		if err != nil {
+			return nil, err
+		}
+		for _, cred := range user.Credentials {
+			if bytes.Equal(cred.ID, id) {
+				return &user, nil
+			}
+		}
+	}
+
+	return nil, fmt.Errorf("credential not found")
+}
+
 func (user *User) Save() error {
-	users := filepath.Join(longsocks.Dirs.State, "users")
+	users := usersDir()
+
 	err := os.MkdirAll(users, 0750)
 	if err != nil {
 		return err

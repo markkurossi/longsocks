@@ -13,6 +13,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -56,6 +57,11 @@ type HTTPD struct {
 	server   *http.Server
 	webAuthn *webauthn.WebAuthn
 	origin   string
+
+	// Authentication state.
+	m             sync.Mutex
+	pendingLogins map[[32]byte]loginCeremony
+	sessions      map[[32]byte]browserSession
 }
 
 func NewHTTPD() (*HTTPD, error) {
@@ -99,13 +105,19 @@ func NewHTTPD() (*HTTPD, error) {
 			Handler:           logging(mux),
 			ReadHeaderTimeout: 5 * time.Second,
 		},
-		webAuthn: wa,
-		origin:   config.WebAuthnOrigin(),
+		webAuthn:      wa,
+		origin:        config.WebAuthnOrigin(),
+		pendingLogins: make(map[[32]byte]loginCeremony),
+		sessions:      make(map[[32]byte]browserSession),
 	}
 
 	mux.HandleFunc("GET /enroll", h.enrollPage)
 	mux.HandleFunc("POST /api/enroll/start", h.enrollStart)
 	mux.HandleFunc("POST /api/enroll/finish", h.enrollFinish)
+
+	mux.HandleFunc("GET /login", h.loginPage)
+	mux.HandleFunc("POST /api/login/start", h.loginStart)
+	mux.HandleFunc("POST /api/login/finish", h.loginFinish)
 
 	return h, nil
 }
