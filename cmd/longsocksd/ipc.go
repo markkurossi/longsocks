@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"text/template"
+	"time"
 
 	"github.com/markkurossi/longsocks"
 	"github.com/markkurossi/longsocks/log"
@@ -24,8 +25,9 @@ import (
 )
 
 var (
-	pendingUsers = make(map[[32]byte]*userauth.Registration)
-	pendingM     sync.Mutex
+	pendingM           sync.Mutex
+	pendingEnrollments = make(map[[32]byte]*userauth.Enrollment)
+	pendingUsers       = make(map[[32]byte]*userauth.Registration)
 )
 
 // IPC defines the local control IPC server.
@@ -239,6 +241,32 @@ func processCommand(args []string) ([]string, error) {
 		if len(args) != 2 {
 			return nil, fmt.Errorf("usage: %v displayname", args[0])
 		}
+		user, err := userauth.NewUser(args[1], "pending")
+		if err != nil {
+			return nil, err
+		}
+		token, hash, err := userauth.NewRegistrationToken()
+		if err != nil {
+			return nil, err
+		}
+		pendingM.Lock()
+		pendingUsers[hash] = &userauth.Registration{
+			User:      user,
+			ExpiresAt: time.Now().Add(15 * time.Minute),
+		}
+		pendingM.Unlock()
+
+		port := config.Longsocksd.HTTP.Listen
+		idx := strings.Index(port, ":")
+		if idx >= 0 {
+			port = port[idx+1:]
+		}
+
+		return []string{
+			"user-init",
+			fmt.Sprintf("%s/enroll#%v", config.WebAuthnOrigin(), token),
+		}, nil
+
 		return nil, fmt.Errorf("user-init not implemented yet")
 
 	case "ls", "list":

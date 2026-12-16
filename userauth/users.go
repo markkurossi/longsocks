@@ -10,16 +10,22 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/markkurossi/go-libs/uuid"
+	"github.com/markkurossi/longsocks"
 )
 
 type User struct {
-	ID          uuid.UUID `json:"-"`
-	Handle      []byte    `json:"handle"`
-	DisplayName string    `json:"display_name"`
-	Status      string    `json:"status"`
+	ID          uuid.UUID             `json:"-"`
+	Handle      []byte                `json:"handle"`
+	DisplayName string                `json:"display_name"`
+	Status      string                `json:"status"`
+	Credentials []webauthn.Credential `json:"credentials,omitempty"`
 }
 
 func NewUser(name, status string) (*User, error) {
@@ -42,9 +48,48 @@ func NewUser(name, status string) (*User, error) {
 	}, nil
 }
 
+func (user *User) Save() error {
+	users := filepath.Join(longsocks.Dirs.State, "users")
+	err := os.MkdirAll(users, 0750)
+	if err != nil {
+		return err
+	}
+
+	data, err := json.Marshal(user)
+	if err != nil {
+		return err
+	}
+
+	return os.WriteFile(filepath.Join(users, user.ID.String()), data, 0660)
+}
+
+func (user *User) WebAuthnID() []byte {
+	return user.Handle
+}
+
+func (user *User) WebAuthnName() string {
+	return user.DisplayName
+}
+
+func (user *User) WebAuthnDisplayName() string {
+	return user.DisplayName
+}
+
+func (user *User) WebAuthnCredentials() []webauthn.Credential {
+	return user.Credentials
+}
+
 type Registration struct {
 	User      *User
 	ExpiresAt time.Time
+	Claimed   bool
+}
+
+type Enrollment struct {
+	User      *User
+	Session   webauthn.SessionData
+	ExpiresAt time.Time
+	Claimed   bool
 }
 
 func NewRegistrationToken() (string, [32]byte, error) {

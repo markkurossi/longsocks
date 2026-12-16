@@ -106,6 +106,25 @@ diald init 91EE56B7-9EFF-4EC5-AD33-EA61E9339095
 ----------------------------------------------------------------------
 ```
 
+## HTTP UI
+
+### User management
+
+User management commands:
+
+ - `user-init` _displayname_ : create a pending user and issue the
+   first passkey enrollment URL.
+ - `user-list` : list users, status, registration date and number of
+   credentials.
+ - `user-disable` _userID_ : disable authentication and invalidate all
+   active sessions.
+ - `user-enable` _userID_ : re-enable the account without changing its
+   credentials.
+ - `user-credential-revoke` _userID_ _credentialID_ : revoke one
+   passkey and invalidate sessions authenticated with it.
+ - `user-credential-init` _userID_ : issue a one-time enrollment URL
+   for an additional passkey belonging to an existing user.
+
 # Build
 
 Building Linux packages and preparing FreeBSD packaging assets.

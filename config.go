@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/markkurossi/longsocks/sysinfo"
 	"github.com/pelletier/go-toml/v2"
@@ -38,6 +39,10 @@ type Config struct {
 		HTTP struct {
 			Listen string
 		}
+		WebAuthn struct {
+			RPID string
+			Name string
+		}
 	}
 	Diald struct {
 		CA              string `toml:"ca"`
@@ -45,6 +50,21 @@ type Config struct {
 		PrivateKeyFile  string `toml:"private_key_file"`
 		AllowedPorts    []int  `toml:"allowed_ports"`
 	}
+}
+
+func (cfg *Config) WebAuthnOrigin() string {
+	addr := cfg.Longsocksd.HTTP.Listen
+
+	url := "http://"
+
+	idx := strings.LastIndex(addr, ":")
+	if idx == 0 {
+		url += cfg.Longsocksd.Hostname + addr
+	} else {
+		url += addr
+	}
+
+	return url
 }
 
 func Parse(data []byte) (*Config, error) {

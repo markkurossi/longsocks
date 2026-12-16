@@ -214,6 +214,15 @@ func daemonControl(socket string, args []string) error {
 `,
 				values[2], values[3], values[4])
 
+		case "user-init":
+			fmt.Printf(`
+Complete the user regisration by opening this URL on your browser:
+
+%v
+
+`,
+				values[2])
+
 		case "list":
 			for idx, v := range values[2:] {
 				fmt.Printf("%v:\t%v\n", idx, v)

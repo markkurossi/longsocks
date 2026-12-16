@@ -27,7 +27,7 @@ html {
 }
 
 body {
-  margin: 0;
+  margin: 5;
   color: var(--text);
   background: var(--bg);
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

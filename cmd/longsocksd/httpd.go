@@ -15,11 +15,12 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/markkurossi/longsocks/log"
 )
 
-//go:embed templates/index.html static/style.css
-var templateFS embed.FS
+//go:embed templates static
+var webFS embed.FS
 
 type DialdX struct {
 	ID             string
@@ -52,17 +53,19 @@ type StatsPage struct {
 }
 
 type HTTPD struct {
-	server *http.Server
+	server   *http.Server
+	webAuthn *webauthn.WebAuthn
+	origin   string
 }
 
 func NewHTTPD() (*HTTPD, error) {
 	funcMap := template.FuncMap{
 		"bytes": formatBytes,
 	}
-	tmpl := template.Must(template.New("index.html").Funcs(funcMap).ParseFS(templateFS, "templates/index.html"))
+	tmpl := template.Must(template.New("index.html").Funcs(funcMap).ParseFS(webFS, "templates/index.html"))
 
 	mux := http.NewServeMux()
-	staticFS, err := fs.Sub(templateFS, "static")
+	staticFS, err := fs.Sub(webFS, "static")
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -85,13 +88,26 @@ func NewHTTPD() (*HTTPD, error) {
 		_, _ = buf.WriteTo(w)
 	})
 
-	return &HTTPD{
+	wa, err := newWebAuthn()
+	if err != nil {
+		return nil, err
+	}
+
+	h := &HTTPD{
 		server: &http.Server{
 			Addr:              config.Longsocksd.HTTP.Listen,
 			Handler:           logging(mux),
 			ReadHeaderTimeout: 5 * time.Second,
 		},
-	}, nil
+		webAuthn: wa,
+		origin:   config.WebAuthnOrigin(),
+	}
+
+	mux.HandleFunc("GET /enroll", h.enrollPage)
+	mux.HandleFunc("POST /api/enroll/start", h.enrollStart)
+	mux.HandleFunc("POST /api/enroll/finish", h.enrollFinish)
+
+	return h, nil
 }
 
 func getStats() *StatsPage {
