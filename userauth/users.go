@@ -4,6 +4,7 @@
 // All rights reserved.
 //
 
+// Package userauth implements HTTP UI's user management.
 package userauth
 
 import (

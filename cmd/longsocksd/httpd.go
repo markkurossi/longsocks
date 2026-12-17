@@ -8,18 +8,22 @@ package main
 
 import (
 	"bytes"
-	"crypto/tls"
+	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
 	"html/template"
 	"io/fs"
+	"net"
 	"net/http"
+	"net/url"
 	"sort"
 	"sync"
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/markkurossi/longsocks"
+	"github.com/markkurossi/longsocks/acme"
 	"github.com/markkurossi/longsocks/log"
 	"github.com/markkurossi/longsocks/sysinfo"
 )
@@ -41,6 +45,8 @@ type HTTPD struct {
 	webAuthn *webauthn.WebAuthn
 	origin   string
 
+	acme *acme.Manager
+
 	// Authentication state.
 	m             sync.Mutex
 	pendingLogins map[[32]byte]loginCeremony
@@ -53,14 +59,18 @@ func NewHTTPD() (*HTTPD, error) {
 		return nil, err
 	}
 
-	httpsCert, err := identity.HTTPSCertificate(config)
+	origin, err := url.Parse(config.WebAuthnOrigin())
 	if err != nil {
 		return nil, err
 	}
 
-	tlsConfig := &tls.Config{
-		Certificates: []tls.Certificate{httpsCert},
-		MinVersion:   tls.VersionTLS12,
+	acmeManager, err := acme.New(origin.Hostname(),
+		config.Longsocksd.HTTP.ACME.Email,
+		longsocks.Dirs.State,
+		config.Longsocksd.HTTP.ACME.Listen,
+		config.Longsocksd.HTTP.ACME.Staging)
+	if err != nil {
+		return nil, err
 	}
 
 	mux := http.NewServeMux()
@@ -70,10 +80,11 @@ func NewHTTPD() (*HTTPD, error) {
 			Addr:              config.Longsocksd.HTTP.Listen,
 			Handler:           logging(mux),
 			ReadHeaderTimeout: 5 * time.Second,
-			TLSConfig:         tlsConfig,
+			TLSConfig:         acmeManager.TLSConfig(),
 		},
 		webAuthn:      wa,
 		origin:        config.WebAuthnOrigin(),
+		acme:          acmeManager,
 		pendingLogins: make(map[[32]byte]loginCeremony),
 		sessions:      make(map[[32]byte]browserSession),
 	}
@@ -102,9 +113,32 @@ func NewHTTPD() (*HTTPD, error) {
 	return h, nil
 }
 
-func (httpd *HTTPD) Run() {
+func (h *HTTPD) Run() {
+	// Bind port 80 before starting ACME management.
+	ln, err := net.Listen("tcp", ":80")
+	if err != nil {
+		log.Fatalf("ACME HTTP listener: %v", err)
+	}
+
+	challengeServer := &http.Server{
+		Handler:           h.acme.HTTPHandler(http.NotFoundHandler()),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+
+	go func() {
+		err := challengeServer.Serve(ln)
+		if err != nil && err != http.ErrServerClosed {
+			log.Errorf("ACME HTTP server: %v", err)
+		}
+	}()
+
+	// Start certificate acquisition and background renewal.
+	if err := h.acme.Manage(context.Background()); err != nil {
+		log.Errorf("ACME certificate management: %v", err)
+	}
+
 	log.Infof("Longsocks statistics: %v", config.WebAuthnOrigin())
-	log.Fatal(httpd.server.ListenAndServeTLS("", ""))
+	log.Fatal(h.server.ListenAndServeTLS("", ""))
 }
 
 func logging(next http.Handler) http.Handler {

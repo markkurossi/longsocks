@@ -34,14 +34,20 @@ type Config struct {
 			HostCommonName string   `toml:"host_common_name"`
 		} `toml:"certificate"`
 		Socks struct {
-			Listen string
+			Listen string `toml:"listen"`
 		}
 		HTTP struct {
-			Listen string
+			Listen string `toml:"listen"`
+
+			ACME struct {
+				Email   string `toml:"email"`
+				Listen  string `toml:"listen"`
+				Staging bool   `toml:"staging"`
+			}
 		}
 		WebAuthn struct {
-			RPID string
-			Name string
+			RPID string `toml:"rpid"`
+			Name string `toml:"name"`
 		}
 	}
 	Diald struct {

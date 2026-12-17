@@ -256,18 +256,10 @@ func processCommand(args []string) ([]string, error) {
 		}
 		pendingM.Unlock()
 
-		port := config.Longsocksd.HTTP.Listen
-		idx := strings.Index(port, ":")
-		if idx >= 0 {
-			port = port[idx+1:]
-		}
-
 		return []string{
 			"user-init",
 			fmt.Sprintf("%s/enroll#%v", config.WebAuthnOrigin(), token),
 		}, nil
-
-		return nil, fmt.Errorf("user-init not implemented yet")
 
 	case "ls", "list":
 		dialdsM.Lock()

@@ -20,3 +20,9 @@ listen = ":1080"
 [longsocksd.http]
 
 listen = ":8080"
+
+[longsocksd.http.acme]
+
+email = "admin@ephemelier.com"
+listen = ":80"
+staging = false
