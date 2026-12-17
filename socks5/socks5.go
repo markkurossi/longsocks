@@ -204,6 +204,7 @@ func (server *Server) handle(conn net.Conn, clientIP netip.Addr) error {
 	default:
 		server.throttler.AddPenalty(clientIP, 5)
 		log.Errorf("invalid address type: %02X", hdr[3])
+		return fmt.Errorf("invalid address type: %02X", hdr[3])
 	}
 	// We have read the first address byte.
 	l = l - 1 + 2

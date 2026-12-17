@@ -107,6 +107,7 @@ func (ctrl *Control) handler(conn net.Conn, clientIP netip.Addr) {
 		ctrl.infof(conn, "client init with UUID")
 		err := ctrl.tokenHandler(conn, clientIP)
 		if err != nil {
+			throttler.AddPenalty(clientIP, 10)
 			ctrl.errorf(conn, "tokenHandler failed: %v", err)
 			ctrl.sendError(conn, err)
 		}
@@ -195,7 +196,6 @@ func (ctrl *Control) tokenHandler(conn net.Conn, clientIP netip.Addr) error {
 
 	// Allow only 16kB for unauthenticated connections.
 	if l > 16*1024 {
-		throttler.AddPenalty(clientIP, 100)
 		return fmt.Errorf("request length too big: %v", l)
 	}
 
