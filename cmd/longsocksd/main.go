@@ -12,15 +12,18 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/markkurossi/longsocks"
+	"github.com/markkurossi/longsocks/ipthrottle"
 	"github.com/markkurossi/longsocks/log"
 )
 
 var (
-	bo       = binary.BigEndian
-	config   *longsocks.Config
-	identity *longsocks.Identity
+	bo        = binary.BigEndian
+	config    *longsocks.Config
+	identity  *longsocks.Identity
+	throttler *ipthrottle.Throttler
 
 	version   = "dev"
 	gitCommit = "unknown"
@@ -49,6 +52,11 @@ func main() {
 		}
 		return
 	}
+
+	throttler = ipthrottle.New(ipthrottle.Config{
+		Threshold: 10,
+		Timeout:   time.Minute,
+	})
 
 	var err error
 

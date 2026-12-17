@@ -12,8 +12,11 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"strings"
+	"time"
 
+	"github.com/markkurossi/longsocks/ipthrottle"
 	"github.com/markkurossi/longsocks/log"
 )
 
@@ -77,21 +80,24 @@ type Handler func(conn net.Conn, cmd Command, ip net.IP, hostname string,
 
 // Server implements SOCKS5 server.
 type Server struct {
-	listener net.Listener
-	handler  Handler
+	listener  net.Listener
+	handler   Handler
+	throttler *ipthrottle.Throttler
 }
 
 // NewServer creates a new SOCKS5 server listening connections on
 // addr. The handler is called to handle all client requests.
-func NewServer(addr string, handler Handler) (*Server, error) {
+func NewServer(addr string, handler Handler, throttler *ipthrottle.Throttler) (
+	*Server, error) {
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		return nil, err
 	}
 
 	return &Server{
-		listener: listener,
-		handler:  handler,
+		listener:  listener,
+		handler:   handler,
+		throttler: throttler,
 	}, nil
 }
 
@@ -103,12 +109,22 @@ func (server *Server) Run() {
 			log.Errorf("failed to accept SOCKS connection: %v", err)
 			continue
 		}
-		go server.handleConn(conn)
+		clientIP, ok := ipthrottle.ExtractIP(conn.RemoteAddr())
+		if ok && server.throttler.IsBlocked(clientIP) {
+			// Drop clients over penalty threshold.
+			_ = conn.Close()
+			continue
+		}
+		go server.handleConn(conn, clientIP)
 	}
 }
 
-func (server *Server) handleConn(conn net.Conn) {
-	err := server.handle(conn)
+func (server *Server) handleConn(conn net.Conn, clientIP netip.Addr) {
+
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	err := server.handle(conn, clientIP)
+	_ = conn.SetReadDeadline(time.Time{})
+
 	if err != nil {
 		log.Errorf("SOCKS connection from %v failed: %v",
 			conn.RemoteAddr(), err)
@@ -121,7 +137,7 @@ var (
 	HTTPVersion = []byte(" HTTP/")
 )
 
-func (server *Server) handle(conn net.Conn) error {
+func (server *Server) handle(conn net.Conn, clientIP netip.Addr) error {
 	var hdr [1 + 1 + 255]byte
 
 	n, err := conn.Read(hdr[:])
@@ -133,6 +149,8 @@ func (server *Server) handle(conn net.Conn) error {
 	}
 	version := hdr[0]
 	if version != 0x05 {
+		server.throttler.AddPenalty(clientIP, 100)
+
 		// Check HTTP requests.
 		if bytes.HasPrefix(hdr[:n], HTTPGET) ||
 			bytes.Contains(hdr[:n], HTTPVersion) {
@@ -142,6 +160,7 @@ func (server *Server) handle(conn net.Conn) error {
 		return fmt.Errorf("unsupported SOCKS version %v", version)
 	}
 	if n < 3 || n < int(2+hdr[1]) {
+		server.throttler.AddPenalty(clientIP, 5)
 		return fmt.Errorf("truncated SOCKS5 header: len=%v", n)
 	}
 
@@ -183,6 +202,7 @@ func (server *Server) handle(conn net.Conn) error {
 	case 0x04: // IPv6
 		l = 16
 	default:
+		server.throttler.AddPenalty(clientIP, 5)
 		log.Errorf("invalid address type: %02X", hdr[3])
 	}
 	// We have read the first address byte.

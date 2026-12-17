@@ -155,6 +155,15 @@ func (h *HTTPD) enrollStart(w http.ResponseWriter, r *http.Request) {
 	creation, session, err := h.webAuthn.BeginRegistration(
 		reg.User, webauthn.WithRegistrationOrigin(h.origin))
 	if err != nil {
+		log.Errorf(
+			"BeginRegistration failed: %v: "+
+				"(RPID=%q, origin=%q, userHandleLen=%d)",
+			err,
+			config.Longsocksd.WebAuthn.RPID,
+			h.origin,
+			len(reg.User.WebAuthnID()),
+		)
+
 		pendingM.Lock()
 		reg.Claimed = false
 		pendingM.Unlock()

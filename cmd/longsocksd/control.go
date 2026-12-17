@@ -12,10 +12,12 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net"
+	"net/netip"
 	"time"
 
 	"github.com/markkurossi/longsocks"
 	"github.com/markkurossi/longsocks/control"
+	"github.com/markkurossi/longsocks/ipthrottle"
 	"github.com/markkurossi/longsocks/log"
 )
 
@@ -61,7 +63,14 @@ func (ctrl *Control) Run() {
 			log.Errorf("failed to accept control connection: %v", err)
 			continue
 		}
-		go ctrl.handler(conn)
+		clientIP, ok := ipthrottle.ExtractIP(conn.RemoteAddr())
+		if ok && throttler.IsBlocked(clientIP) {
+			// Drop clients over penalty threshold.
+			_ = conn.Close()
+			continue
+		}
+
+		go ctrl.handler(conn, clientIP)
 	}
 }
 
@@ -75,16 +84,18 @@ func (ctrl *Control) infof(conn net.Conn, format string, args ...interface{}) {
 	log.Infof("%v: %v", conn.RemoteAddr(), msg)
 }
 
-func (ctrl *Control) handler(conn net.Conn) {
+func (ctrl *Control) handler(conn net.Conn, clientIP netip.Addr) {
 	defer conn.Close()
 
 	tlsConn, ok := conn.(*tls.Conn)
 	if !ok {
+		throttler.AddPenalty(clientIP, 100)
 		ctrl.errorf(conn, "not a TLS connection")
 		return
 	}
 
 	if err := tlsConn.Handshake(); err != nil {
+		throttler.AddPenalty(clientIP, 10)
 		ctrl.errorf(conn, "handshake failed: %v", err)
 		return
 	}
@@ -94,7 +105,7 @@ func (ctrl *Control) handler(conn net.Conn) {
 	// Check if this is client init with random UUID.
 	if len(state.PeerCertificates) == 0 {
 		ctrl.infof(conn, "client init with UUID")
-		err := ctrl.tokenHandler(conn)
+		err := ctrl.tokenHandler(conn, clientIP)
 		if err != nil {
 			ctrl.errorf(conn, "tokenHandler failed: %v", err)
 			ctrl.sendError(conn, err)
@@ -102,6 +113,7 @@ func (ctrl *Control) handler(conn net.Conn) {
 		return
 	}
 	if len(state.VerifiedChains) == 0 {
+		throttler.AddPenalty(clientIP, 10)
 		ctrl.errorf(conn, "mTLS with invalid client certificate")
 		return
 	}
@@ -165,7 +177,7 @@ func (ctrl *Control) sendError(conn net.Conn, err error) error {
 	return err
 }
 
-func (ctrl *Control) tokenHandler(conn net.Conn) error {
+func (ctrl *Control) tokenHandler(conn net.Conn, clientIP netip.Addr) error {
 	// Set deadline for unauthenticated connections.
 	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 
@@ -183,6 +195,7 @@ func (ctrl *Control) tokenHandler(conn net.Conn) error {
 
 	// Allow only 16kB for unauthenticated connections.
 	if l > 16*1024 {
+		throttler.AddPenalty(clientIP, 100)
 		return fmt.Errorf("request length too big: %v", l)
 	}
 
@@ -272,6 +285,7 @@ func (ctrl *Control) tokenHandler(conn net.Conn) error {
 		msgType = control.MsgHostRemoteInitResp
 
 	default:
+		throttler.AddPenalty(clientIP, 5)
 		return fmt.Errorf("invalid message: %v", msgType)
 	}
 
