@@ -31,9 +31,18 @@ var (
 func main() {
 	localnet := flag.Bool("l", false, "localnet discovery")
 	daemon := flag.Bool("d", false, "daemon control")
+	hostInfo := flag.Bool("host-info", false, "print host information")
 	socket := flag.String("socket", longsocks.Dirs.Socket(),
 		"control socket path")
 	flag.Parse()
+
+	if *hostInfo {
+		err := longsocks.PrintHostInfo()
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	if *localnet {
 		err := discoverLocalnet()
